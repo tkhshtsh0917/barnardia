@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 import torch
 
+from barnardia.bench import scheduled
 from barnardia.bench.models import score_panel
 from barnardia.rerank.scorers import cascade_scorer, embedding_scorer
 from barnardia.train import EncoderConfig
@@ -61,6 +63,31 @@ def test_rejects_duplicate_questions_and_candidates(judged_row):
 def test_rejects_nonfinite_scores(judged_row):
     with pytest.raises(ValueError, match="invalid scores"):
         score_panel([judged_row], "digest", lambda *_: {"x": torch.tensor([0, torch.nan])})
+
+
+def test_endpoint_benchmark_builds_one_request_at_a_time(tmp_path, monkeypatch, judged_row):
+    panel = tmp_path / "panel.jsonl"
+    panel.write_text(
+        "".join(json.dumps(dict(judged_row, id=query, query=query)) + "\n" for query in ("1", "2"))
+    )
+    events = []
+    build = scheduled.ranking_request
+
+    def prepare(query, options):
+        events.append(("prepare", query["id"]))
+        return build(query, options)
+
+    def rerank(request):
+        events.append(("rerank", request["query"]))
+        return {"result": {"ids": ["a", "b"], "complete": True}}
+
+    client = SimpleNamespace(rerank=rerank)
+    monkeypatch.setattr(scheduled, "ranking_request", prepare)
+    monkeypatch.setattr(scheduled, "endpoint", lambda *_: client)
+
+    scheduled.main(["--kind", "endpoint", "--output", str(tmp_path / "out"), str(panel)])
+
+    assert events == [("prepare", "1"), ("rerank", "1"), ("prepare", "2"), ("rerank", "2")]
 
 
 def test_cascade_reranks_only_shortlist_and_preserves_the_tail():

@@ -50,13 +50,13 @@ def main(argv):
         if dest.exists():
             parser.error(f"output exists: {dest}")
         queries, digest = load_panel(panel)
-        requests = [ranking_request(query, options) for query in queries]
         if args.cross_encoder:
-            for request in requests[:5]:
-                run(request)
+            for query in queries[:5]:
+                run(ranking_request(query, options))
 
         rows = []
-        for query, request in zip(queries, requests, strict=True):
+        for query in queries:
+            request = ranking_request(query, options)
             start = time.perf_counter()
             result = run(request)
             seconds = time.perf_counter() - start
