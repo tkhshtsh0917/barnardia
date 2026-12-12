@@ -1,0 +1,21 @@
+{
+  "query": "What is the capital of Japan?",
+  "candidates": [
+    {
+      "id": "a",
+      "text": "Japan has 47 prefectures."
+    },
+    {
+      "id": "b",
+      "text": "Tokyo is the capital of Japan."
+    },
+    {
+      "id": "c",
+      "text": "Kyoto was the imperial capital of Japan."
+    },
+    {
+      "id": "d",
+      "text": "Osaka is a port city in Japan."
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+# Rerank, serve, train, and benchmark
+
+From a checkout with a Rust toolchain and C compiler, use uv to launch the CLI
+in its own environment. A compatible prebuilt wheel can replace the checkout
+path. Install the published release with `pip install barnardia` or run
+`uvx barnardia --help`.
+
+```sh
+uvx --from . barnardia --help
+uvx --from /path/to/barnardia.whl barnardia --version
+```
+
+## Rerank one candidate list
+
+Set `BARNARDIA_BASE_URL` and `BARNARDIA_MODEL`, or pass `--base-url` and
+`--model`. Supply credentials through `BARNARDIA_API_KEY` when required.
+
+```sh
+uvx --from . barnardia rerank --query 'Which fruit is citrus?' \
+  --candidate 'Orange is a citrus fruit.' --candidate 'An apple is a pome.' --top-k 1
+barnardia rerank --input examples/deal-request.json
+```
+
+Inline candidates receive string IDs starting at 1. For original document
+IDs, per-request budgets, or an exact schedule configuration, pass a JSON
+request on stdin or via `--input`. The Rust scheduler constructs the windows
+and merges model observations. OpenAI and vLLM use the configured
+chat-completions endpoint. Anthropic offers a chat-completions compatibility
+endpoint with provider-specific feature and credential requirements.
+[Endpoint configuration](http-runtime.md) · [Anthropic compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)
+
+To call a loaded model, pass a saved head and encoder snapshot.
+
+```sh
+uvx --from '.[training]' barnardia rerank --head head.pt --encoder ./encoder \
+  --input examples/local-deal-request.json
+```
+
+A local scheduled request returns IDs, provenance and completion status.
+Local scoring of a plain query/candidates object retains the historical
+per-document score output. A Python application can supply its own
+`WindowReranker(rank_window)`. The callable takes a query and an ordered
+list of `(id, text)` pairs and returns a full permutation of the IDs.
+Python applications receive the original exception if the callback raises.
+In-memory callbacks run synchronously for each window. The HTTP runtime
+also supports parallel preliminary windows, provider budgets, and replay.
+Provider budgets apply to HTTP requests. The local example contains the
+fields accepted by the in-memory scheduler.
+
+## Serve a backend
+
+```sh
+uvx --from . barnardia serve --port 8090
+uvx --from '.[grpc]' barnardia serve grpc --port 50051
+uvx --from '.[mcp]' barnardia serve mcp
+```
+
+HTTP and gRPC bind to loopback by default. Set the upstream endpoint and
+model as for `rerank`, or use `--head` and `--encoder` with the `training` extra
+to load the model once. The server owns the schedule. Select it at startup
+with e.g. `--schedule deal --window-size 20 --quota 4`. The default is
+sliding with width 20 and stride 10.
+
+With fixed Deal, up to one window of candidates is reranked together. For a
+larger pool, the number of hands is the candidate count divided by the window
+size, rounded up. Each hand forwards the smaller of its size and the quota.
+The total finalists must be at least `top_k` and at most `window_size`. For
+example, with width 20, quota 4 and `top_k=10`, 41–100 candidates can be dealt.
+With 21–40 candidates there are only eight finalists. With 101 candidates
+there are 24 finalists, which exceed the final window. Use sliding windows
+when serving varying candidate counts with one fixed configuration.
+
+| Transport | Operation |
+| --- | --- |
+| HTTP (default) | Send JSON to `POST /v1/rerank`. Default port 8000. |
+| gRPC | Call `/barnardia.v1.Reranker/Rerank` with protobuf Struct request and response. The wheel includes `barnardia/serve/rerank.proto`. |
+| MCP | Launch as a stdio subprocess. Initialize the session, then call the `rerank` tool with the same fields. |
+
+```sh
+curl http://127.0.0.1:8090/v1/rerank -H 'Content-Type: application/json' \
+  -d '{"query":"What is citrus?","candidates":[{"id":"a","text":"Orange"},{"id":"b","text":"Apple"}],"top_k":1}'
+```
+
+Each transport accepts a query, one to 1,000 candidates with unique nonempty
+string IDs and texts, and optional `top_k` (default up to ten). Candidate
+objects can include additional JSON metadata on all three transports.
+Inspect `complete` and `reason` when consuming the returned ranking. HTTP and
+gRPC report local model execution failures as internal errors. HTTP and gRPC
+are plaintext local listeners. External deployments need their own access
+control and TLS boundary.
+
+## Train and benchmark
+
+```sh
+uvx --from '.[training]' barnardia train --features ./features --output ./heads
+uvx --from '.[training]' barnardia bench --kind local --head ./heads/listwise-attention-42.pt \
+  --encoder ./encoder --schedule deal --window-size 20 --quota 4 --output ./scores test.jsonl
+barnardia bench --kind endpoint --schedule deal --window-size 20 --quota 4 --output ./endpoint-scores test.jsonl
+```
+
+`prepare` creates the feature directory. `train` uses the validation split
+to select heads and saves checkpoints and test metrics.
+[Panel format and training recipes](training.md)
+
+The `endpoint` and `local` benchmarks time the whole scheduled request,
+including model calls, after backend construction. Their first query is
+included. They report complete-query count, mean nDCG@10 over queries with
+a judged positive, and query latency (median and nearest-rank p95).
+Fallback rankings enter the quality calculation. For binary panels an
+unjudged document contributes zero gain. Each panel output records the
+input hash, schedule, per-query result, and timing. Choose a Deal quota
+that can supply the requested top ten.
+
+`bench --kind embedding` and `--kind cross` score local models on the
+entire panel after warm-up. The embedding measurement includes cosine and
+all requested heads together. These two modes preserve source candidate IDs
+in the benchmark artifact, including numeric IDs. Scheduled endpoint and
+local modes use string IDs for ranking requests. Use identical panels, model
+snapshots, and timing modes for comparisons. The existing `evaluate` command continues
+to produce its original score files.

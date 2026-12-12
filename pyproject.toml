@@ -1,0 +1,63 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "barnardia"
+version = "0.1.0"
+description = "Train and run listwise and setwise rerankers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[project.urls]
+Homepage = "https://github.com/tkhshtsh0917/barnardia"
+Documentation = "https://tkhshtsh0917.github.io/barnardia/"
+Issues = "https://github.com/tkhshtsh0917/barnardia/issues"
+
+[project.optional-dependencies]
+grpc = ["grpcio>=1.60,<2", "protobuf>=5,<8"]
+mcp = ["mcp>=1.26,<2"]
+training = ["pyarrow", "torch", "transformers"]
+
+[dependency-groups]
+test = ["pytest==9.2.0"]
+dev = [{ include-group = "test" }, "ruff==0.17.3"]
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests", "scripts/tests"]
+addopts = ["--strict-markers", "--strict-config"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "PT"]
+
+[project.scripts]
+barnardia = "barnardia.cli:main"
+
+[tool.maturin]
+manifest-path = "crates/barnardia-python/Cargo.toml"
+python-source = "src"
+python-packages = ["barnardia"]
+module-name = "barnardia._rust"
+include = [
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "examples/encoder/*.py", format = "sdist" },
+    { path = "examples/*.json", format = "sdist" },
+]
+
+[tool.maturin.sbom]
+rust = false

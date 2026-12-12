@@ -1,0 +1,13 @@
+{
+  "candidates": [
+    {"id": "a", "text": "First candidate"},
+    {"id": "b", "text": "Second candidate"},
+    {"id": "c", "text": "Third candidate"},
+    {"id": "d", "text": "Fourth candidate"},
+    {"id": "e", "text": "Fifth candidate"},
+    {"id": "f", "text": "Sixth candidate"}
+  ],
+  "window_size": 3,
+  "quota": 1,
+  "top_k": 2
+}

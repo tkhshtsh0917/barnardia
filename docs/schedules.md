@@ -1,0 +1,127 @@
+# Reranking schedules
+
+[Documentation home](index.md)
+
+## Fixed and hierarchical Deal
+
+The Rust core provides a deterministic, fixed-quota DealRank-style schedule.
+It creates round-robin preliminary windows and validates each complete permutation
+before constructing a final window. If ranking fails, it returns the retrieval-order
+prefix with an explicit incomplete status and per-item provenance.
+
+The initial command uses a deterministic fake ranker that preserves each window's
+input order. It is useful for checking scheduling without a model or network.
+
+```sh
+barnardia fake < examples/fake-request.json
+```
+
+Input is a JSON object containing `candidates`, `window_size`, `quota`, and
+`top_k`. Candidates are in retrieval order and have unique nonempty IDs and text.
+The output is JSON with ranked IDs, provenance, completion status, and failure
+reason. Plans whose finalists exceed the window size or cannot satisfy top-k
+are rejected. When the pool exceeds `window_size`, let
+`hands = ceil(candidate_count / window_size)`. Each balanced hand contributes
+`min(quota, hand_size)` finalists. The sum must be between `top_k` and
+`window_size`, inclusive. A pool that fits in one window is ranked directly.
+The optional `partition` field selects `dealt` (default),
+`contiguous`, or `random` balanced hands. Random assignment accepts a `seed`
+(default 0) and preserves retrieval order within each hand. Record the seed
+and partition for replay. The window size is a document count; model context limits require
+a provider-specific check.
+
+Finalists are presented by their position within each hand, breaking ties by
+original retrieval order (`final_order: "by_place"`). For traces made before
+this ordering was introduced, use `final_order: "by_hand"` to replay the older
+hand-grouped final window. The presentation order can affect model output.
+
+For larger pools, `schedule: "hierarchical_deal"` performs up to two dealt
+filtering rounds followed by a final window. `quota` controls the first round;
+`second_quota` is optional and defaults to the window size divided by the
+number of second-round hands. Survivors are restored to retrieval order before
+each re-deal and the final window. The implementation currently supports dealt
+partitioning only and rejects plans that cannot fit the final window or return
+the requested top-k. For 1,000 candidates with `window_size: 20` and
+`quota: 2`, it plans 50, 5, then 1 window. A failed round returns an incomplete
+retrieval-order fallback; calls not started after a failure are recorded as
+unsent. Hierarchical rounds require complete permutations even when
+`best_effort` is enabled.
+
+The scheduler follows the round-robin dealing described in
+[DealRank](https://arxiv.org/abs/2611.22392). The command's fake backend does
+not call a model.
+## Sliding windows
+
+Set `schedule` to `top_window` to rank only the first `window_size` candidates
+in a single call. The requested `top_k`, after limiting it to the pool size,
+must fit in that window. The full candidate pool is checked for duplicate IDs;
+the unranked tail is not returned. This baseline does not require `quota`.
+
+Set `schedule` to `sliding` and supply a positive `stride` no larger than
+`window_size`. The runtime reranks overlapping windows from the tail to the
+head. Windows are sequential because each uses the previous result. A failed
+window returns the original retrieval-order prefix with an incomplete status.
+`quota` is required only for the deal schedule.
+Trace and replay are available with the same options as the deal schedule.
+
+Set `schedule` to `setwise` for a sequential winner-tournament baseline. Each
+window is ranked as a complete permutation; only its first candidate advances.
+Unpaired candidates get a bye. To select multiple items, the tournament is
+repeated after removing each winner. This can require many calls and depends
+on grouping and model consistency. It is a baseline, not an implementation
+of a particular paper's optimized setwise algorithm. A failed window returns
+the original retrieval-order prefix with an incomplete status.
+## Preference graphs and Blitz
+
+`preference::PreferenceGraph` aggregates pairwise edges from complete local
+permutations and returns topological layers of strongly connected components.
+Cycles and incomparable components remain explicit, and partial or invalid
+observations do not create edges. This reference implementation is cubic in
+the number of candidates. `schedule: "graph_pairwise"` compares two
+incomparable candidates in the earliest unresolved layer until the requested
+prefix is determined under the observed pairwise relations. Its transitive
+inferences assume consistency; a complete result is not a statistical guarantee
+of correctness. Windows always contain two candidates, so `window_size` must
+be at least two. It is a pairwise baseline, not a BlitzRank implementation.
+
+`schedule: "blitz"` implements a sequential tournament-graph schedule based
+on [BlitzRank](https://arxiv.org/abs/2602.05448v2): it accumulates complete
+window permutations, chooses unresolved SCC representatives by reach, and
+stops when the current top-k are resolved under observed reachability. Ties
+are deterministic in input order after ascending in- and out-reach. Conflicting
+comparisons are retained as graph edges; selected items in a nontrivial SCC are
+marked `BlitzRankTie` because their internal ordering is arbitrary. Repeating
+any earlier set of window IDs stops as incomplete even if its order differs;
+this is stricter than the reference's consecutive-repeat check and may stop
+before a nondeterministic model could provide new evidence. Set `parallel_cover: true` to execute independent
+full initial windows concurrently, bounded by `max_concurrency`. If a window
+fails, all calls already sent in that batch remain in the trace. To replay a
+parallel execution, provide the same `parallel_cover` and `max_concurrency`
+settings. This implementation does not claim general parity with the reference implementation.
+`complete` describes the schedule's graph condition, not a guarantee that an
+LLM's judgments are correct or stable.
+### Deal with a repair window
+
+Set `repair_window_size` on a Deal request to add one comparison after a
+successful final window. It contains the final top-k, the first eliminated
+candidate from each preliminary hand, and then remaining finalists until the
+window is full. The window must fit the top-k and all available runners-up.
+The extra call shares the request deadline, call and HTTP attempt limits, and
+token and cost reservations. A failed or budget-rejected repair retains the
+previous final ranking with `complete: false`. The option has no extra call
+when the pool fits in one window. Replay requires the same option and checks
+the repair window and observation. This fixed rule is an experimental
+baseline, and its relevance improvement depends on the model and candidate
+pool.
+
+With a Deal repair window, `repair_min_replacements` gates the extra call
+on how many top-k members changed between the presentation order of the
+finalists and the final ranking. It is a configurable heuristic. Replay
+uses the same threshold. Omit it to use the fixed repair rule.
+
+When using the Rust core, retain the preliminary observations and pass them to
+`DealSchedule::finish` along with the final observation. The core rebuilds the
+final window from those observations and validates the final permutation. For a
+single window, pass its observation as the preliminary observation and omit the
+final observation. Failed or incomplete observations return an incomplete result
+with the original reason.

@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/barnardia-core", "crates/barnardia-runtime", "crates/barnardia-python"]
+default-members = ["crates/barnardia-core", "crates/barnardia-runtime"]
+resolver = "2"
+
+[workspace.package]
+rust-version = "1.97"

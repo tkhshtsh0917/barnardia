@@ -1,0 +1,141 @@
+name: checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python-quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Check all Python sources and audit-tool tests
+        run: |
+          python -m pip install --upgrade 'pip>=25.1'
+          python -m pip install --group dev
+          ruff format --check .
+          ruff check .
+          python -m pytest scripts/tests
+
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        rust: ["1.97.0", "1.99.1"]
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check public history
+        run: |
+          python3 scripts/check_public_history.py
+      - name: Install Rust toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+      - name: Check Rust formatting, lint and tests
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+
+  python:
+    name: Python (CPython ${{ matrix.python }}, ${{ matrix.distribution }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        distribution: [wheel, sdist]
+    env:
+      RUSTUP_TOOLCHAIN: "1.99.1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Prepare native build tools
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip download --only-binary :all: --no-deps \
+            --dest "$RUNNER_TEMP/wheelhouse" 'maturin==1.16.0'
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --no-index \
+            --find-links "$RUNNER_TEMP/wheelhouse" 'maturin==1.16.0'
+      - name: Build, audit, and install ${{ matrix.distribution }}
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+        run: |
+          venv="$RUNNER_TEMP/venv"
+          dist="$RUNNER_TEMP/dist"
+          python scripts/build_runtime_sdist.py --source . --maturin "$venv/bin/maturin" --out "$dist"
+          python scripts/check_distribution.py "$dist"/*.tar.gz
+          if [ "$DISTRIBUTION" = wheel ]; then
+            python scripts/build_runtime_wheel.py --source . --maturin "$venv/bin/maturin" \
+              --interpreter "$venv/bin/python" --out "$dist"
+            python scripts/check_distribution.py "$dist"/*.whl
+            "$venv/bin/python" -m pip install --no-index "$dist"/*.whl
+          else
+            PIP_NO_INDEX=1 PIP_FIND_LINKS="$RUNNER_TEMP/wheelhouse" "$venv/bin/python" -m pip wheel \
+              --no-deps --wheel-dir "$dist" "$dist"/*.tar.gz
+            python scripts/check_distribution.py "$dist"/*.whl
+            "$venv/bin/python" -m pip install --no-index "$dist"/*.whl
+          fi
+      - name: Verify the installed wheel from the repository root
+        run: |
+          venv="$RUNNER_TEMP/venv"
+          "$venv/bin/python" - <<'PY'
+          from importlib.util import find_spec
+          from pathlib import Path
+          from sysconfig import get_path
+
+          import barnardia
+          from barnardia import Reranker, _rust
+
+          installed_package = Path(get_path("platlib")).resolve() / "barnardia"
+          assert Path(barnardia.__file__).resolve().parent == installed_package
+          assert Path(_rust.__file__).resolve().parent == installed_package
+          assert find_spec("torch") is None
+          Reranker("http://127.0.0.1:1/v1", "test")
+          PY
+          "$venv/bin/python" -m barnardia --version
+          "$venv/bin/python" -m barnardia fake < examples/fake-request.json
+          "$venv/bin/barnardia" --help
+          "$venv/bin/barnardia" rerank --help
+          "$venv/bin/barnardia" --version
+      - name: Install test extras
+        working-directory: ${{ runner.temp }}
+        run: |
+          venv="$RUNNER_TEMP/venv"
+          "$venv/bin/python" -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0'
+          "$venv/bin/python" -m pip install 'transformers==5.24.0' 'pyarrow==26.0.1' 'barnardia[training,grpc,mcp]'
+          "$venv/bin/python" -m pip install --upgrade 'pip>=25.1'
+          "$venv/bin/python" -m pip install --group "$GITHUB_WORKSPACE/pyproject.toml:test"
+          "$venv/bin/python" -m pip check
+      - name: Test the installed package outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          test_dir="$(mktemp -d)"
+          tar -xzf dist/barnardia-*.tar.gz -C "$test_dir" --strip-components=1
+          cd "$test_dir"
+          "$RUNNER_TEMP/venv/bin/python" -I -m pytest tests
+      - name: Check editable imports from the repository root
+        if: matrix.python == '3.12' && matrix.distribution == 'wheel'
+        run: |
+          venv="$RUNNER_TEMP/venv"
+          PATH="$venv/bin:$PATH" "$venv/bin/python" -m pip install --no-deps --no-build-isolation -e .
+          "$venv/bin/python" -c 'from pathlib import Path; from barnardia import _rust, Reranker; assert Path(_rust.__file__).resolve().parent == Path.cwd() / "src" / "barnardia"'
+          "$venv/bin/python" -m barnardia --version

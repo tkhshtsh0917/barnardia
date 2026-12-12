@@ -1,0 +1,120 @@
+# Evidence selection and evaluation
+
+[Documentation home](index.md)
+
+## MMR evidence-selection baseline
+
+The Rust core and Python binding include a deterministic fixed-size maximal
+marginal relevance baseline. For example:
+
+```python
+from barnardia import select_mmr
+
+scores = [("a", 0.9), ("b", 0.8), ("c", 0.7)]
+similarity = [[1.0, 0.9, 0.1], [0.9, 1.0, 0.2], [0.1, 0.2, 1.0]]
+assert select_mmr(scores, similarity, 2, lambda_=0.5) == ["a", "c"]
+```
+
+Provide query-specific relevance and a square, exactly symmetric similarity
+matrix in candidate order; all values must be finite and between zero and one.
+At each step MMR subtracts the largest similarity to a selected document from
+weighted relevance. `lambda_` controls the tradeoff and ties retain input
+order. A fixed number of documents is returned even if none has positive
+utility. This baseline does not calculate embeddings, optimize UDCG, or guarantee
+multi-hop coverage. Choose score normalization and `lambda_` on development
+data, and evaluate against other selection policies on a held-out pool.
+
+## Submodular facility-location selection
+
+`select_facility_location(candidates, coverage, reference_weights, k, tradeoff)`
+is a fixed-cardinality greedy baseline available from Rust and Python. Each
+row in `coverage` describes how well each candidate covers one reference item;
+reference items need not be candidates. All inputs are finite in `[0, 1]`.
+The objective is the `tradeoff`-weighted sum of relevance plus the mean
+weighted coverage of references by the best selected candidate. Ties retain
+input order. It returns exactly `k` candidates, including for zero marginal gain.
+
+For this normalized monotone submodular objective and a cardinality limit,
+greedy has the standard `1 - 1/e` approximation bound in exact arithmetic.
+This is a guarantee on the supplied objective, not on retrieval or answer
+quality. Coverage estimates, relevance calibration, floating-point error, and
+complementary multi-hop evidence are outside that guarantee. Compare the same
+fixed pool, k, task annotations and budget against MMR and relevance-only.
+
+## Intent-aware alpha-nDCG
+
+`alpha_ndcg_at_k(ranking, qrels, k, alpha=0.5, exact_ideal=True)` evaluates
+binary document-intent labels in a common intent order. The return tuple is
+`(alpha_dcg, ideal_alpha_dcg, score, exact_ideal)`. All judged documents,
+including those absent from the ranking, are eligible for the ideal. Unjudged
+ranked IDs have zero gain; an all-zero ideal yields `None` as the score.
+
+Exact ideal search is bounded to at most 16 judged documents. Setting
+`exact_ideal=False` uses greedy ideal normalization with ties broken by qrel
+order. This approximation can yield normalized scores above one and is not
+clipped. Do not compare values across ideal methods, intent annotations, alpha,
+or candidate judgments without recording those choices. Alpha-nDCG measures
+intent-aware novelty; it is not a substitute for complete evidence recall,
+reader utility, or downstream answer accuracy.
+### xQuAD selection
+
+`select_xquad(candidates, coverage, intent_probabilities, k, lambda_)` returns
+fixed-size intent-aware selections. Candidates contain IDs and relevance
+probabilities, and each coverage row contains candidate relevance probabilities
+for one intent. Intent probabilities must sum to one. `lambda_=0` selects by
+relevance, while `lambda_=1` selects by expected novel intent coverage. Ties
+follow input order. The novelty calculation assumes conditional independence
+between selected documents for each intent. The caller supplies and calibrates
+all probabilities.
+
+### Selection with required coverage
+
+`select_required_coverage(candidates, coverage, token_costs, max_tokens, k)`
+finds the maximum summed relevance among fixed-size sets covering each required
+row of the Boolean coverage matrix within the supplied document token budget.
+It returns IDs in input order, or `None` when no set is feasible. The exact
+search accepts up to 20 candidates and ties use ascending candidate bitmask
+order. The caller supplies token counts and must account for shared prompt
+and formatting overhead separately. Coverage reflects supplied labels and must
+be evaluated against independent annotations.
+
+The required-coverage selector accepts optional `pinned_ids` in Python and
+the CLI. Rust callers can use `selection::complete_required_coverage`. The
+selector keeps those IDs and fills the remaining slots from the supplied
+pool. The complete set must satisfy the coverage rows and token budget.
+## nDCG and UDCG
+
+The Rust core also exposes `metrics::ndcg_at_k` (linear gain, ideal from all
+provided qrels, unjudged documents counted as zero) and `metrics::udcg_fixed`
+(position-independent fixed-size utility using non-abstention probabilities).
+The latter requires complete annotations and a nonempty selection; compare
+equal-sized selections and evaluate an empty context separately. nDCG returns
+`None` when ideal gain is zero. These definitions do not replace task-specific
+official evaluators or measure end-to-end RAG answer quality.
+The same functions are exported as `barnardia.ndcg_at_k` and
+`barnardia.udcg_fixed` in Python.
+`select_udcg_fixed` selects the fixed-size maximum for this position-independent
+definition given caller-supplied signed utility estimates. It assumes independent,
+calibrated utilities; it does not estimate them from ranks or account for
+interactions, variable-size selection, or a reader's position effects.
+### Offline selection from the CLI
+
+`barnardia select` reads a JSON object from standard input and returns
+`{"ids":[...]}`. The methods are `mmr`, `facility_location`, `xquad`,
+`required_coverage`, and `udcg_fixed`. They accept the corresponding
+Python selector inputs described above, with `lambda` as the JSON field for
+Python's `lambda_` and optional `gamma` for UDCG (default 1/3). The CLI
+returns `{"ids":null}` for an infeasible required-coverage selection.
+Invalid inputs exit with an error. Selectors accept scores and annotations
+from the caller and run locally without calling the ranking endpoint.
+
+```json
+{
+  "method": "xquad",
+  "candidates": [["a", 0.9], ["b", 0.8], ["c", 0.7]],
+  "coverage": [[1.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+  "intent_probabilities": [0.5, 0.5],
+  "k": 2,
+  "lambda": 0.5
+}
+```

@@ -1,0 +1,60 @@
+/* Purple flowers and green leaves set the palette for the documentation. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #253352;
+  --md-accent-fg-color: #6742a7;
+  --md-typeset-a-color: #57368f;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #222e48;
+  --md-accent-fg-color: #c8a9ff;
+  --md-typeset-a-color: #d1b9ff;
+}
+
+.md-typeset .barnardia-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(3rem, 8rem);
+  align-items: center;
+  gap: 1rem;
+  border-radius: 1rem;
+  padding: clamp(1.2rem, 4vw, 2.8rem);
+  margin-bottom: 1.4rem;
+  color: #f5f1ff;
+  background: radial-gradient(ellipse at 95% 0%, #60417e, transparent 58%), #202941;
+}
+
+.md-typeset .barnardia-hero h1 {
+  color: #fff;
+  line-height: 1.05;
+  margin: 0 0 .6rem;
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+.md-typeset .barnardia-hero a {
+  color: #fff;
+}
+
+.md-typeset .barnardia-hero img {
+  display: block;
+  width: 100%;
+}
+
+.md-typeset .barnardia-hero .md-button {
+  padding: .45rem .8rem;
+  margin: .4rem .4rem .25rem 0;
+  border-radius: .5rem;
+}
+
+.md-typeset .barnardia-hero .md-button--primary {
+  color: #24213d;
+  background: #e5d5ff;
+  border-color: #e5d5ff;
+}
+
+@media (max-width: 580px) {
+  .md-typeset .barnardia-hero {
+    grid-template-columns: minmax(0, 1fr) 3rem;
+  }
+}

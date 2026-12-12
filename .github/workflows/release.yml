@@ -1,0 +1,157 @@
+name: distribution release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified distributions to PyPI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribution-${{ github.ref }}
+
+jobs:
+  release-ref:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the release tag and repository
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          expected = f"refs/tags/v{version}"
+          if os.environ["RELEASE_REF"] != expected or os.environ["REPOSITORY"] != "tkhshtsh0917/barnardia":
+              raise SystemExit(f"Run releases from {expected} in tkhshtsh0917/barnardia")
+          PY
+
+  wheels:
+    needs: release-ref
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        platform:
+          - {runner: ubuntu-22.04, name: linux-x86_64, compatibility: manylinux_2_35}
+          - {runner: ubuntu-22.04-arm, name: linux-aarch64, compatibility: manylinux_2_35}
+          - {runner: macos-15, name: macos-arm64, compatibility: pypi}
+    env:
+      RUSTUP_TOOLCHAIN: "1.99.1"
+      WHEEL_COMPATIBILITY: ${{ matrix.platform.compatibility }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and audit the wheel
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python -m pip install 'maturin==1.16.0'
+          python scripts/build_runtime_wheel.py --source . --maturin "$(command -v maturin)" \
+            --interpreter "$(command -v python)" --out dist --compatibility "$WHEEL_COMPATIBILITY"
+          python scripts/check_distribution.py dist/*.whl
+      - name: Install the wheel and run the CLI
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel"
+          bin="$RUNNER_TEMP/wheel/bin"
+          "$bin/python" -m pip install --no-index --no-deps dist/*.whl
+          "$bin/python" -m pip check
+          "$bin/python" -c 'from barnardia import Reranker, WindowReranker, ndcg_at_k; assert ndcg_at_k(["a"], [("a", 1)], 1) == 1.0'
+          "$bin/barnardia" fake < examples/fake-request.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.platform.name }}-${{ matrix.python }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  source:
+    needs: release-ref
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: "1.99.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Build, audit, and install the source distribution
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python -m pip install 'maturin==1.16.0'
+          python scripts/build_runtime_sdist.py --source . --maturin "$(command -v maturin)" --out dist
+          python scripts/check_distribution.py dist/*.tar.gz
+          python -m pip wheel --no-build-isolation --no-deps --wheel-dir rebuilt dist/*.tar.gz
+          python scripts/check_distribution.py rebuilt/*.whl
+          python -m venv "$RUNNER_TEMP/source"
+          bin="$RUNNER_TEMP/source/bin"
+          "$bin/python" -m pip install --no-index --no-deps rebuilt/*.whl
+          "$bin/python" -m pip check
+          "$bin/barnardia" fake < examples/fake-request.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  assemble:
+    needs: [source, wheels]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Confirm the release matrix and validate package metadata
+        run: |
+          test "$(find dist -maxdepth 1 -name '*.whl' | wc -l)" -eq 15
+          test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 1
+          python -m pip install 'twine==6.2.0'
+          python -m twine check --strict dist/*
+          cd dist
+          sha256sum *.whl *.tar.gz > ../SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-distributions
+          path: dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution-checksums
+          path: SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish
+    needs: assemble
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

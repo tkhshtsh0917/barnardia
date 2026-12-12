@@ -1,0 +1,8 @@
+syntax = "proto3";
+package barnardia.v1;
+import "google/protobuf/struct.proto";
+
+// Request fields are query, candidates and optional top_k, as in POST /v1/rerank.
+service Reranker {
+  rpc Rerank(google.protobuf.Struct) returns (google.protobuf.Struct);
+}

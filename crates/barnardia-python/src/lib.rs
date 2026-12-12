@@ -1,0 +1,21 @@
+//! Python boundary for the Barnardia runtime.
+
+mod cli;
+mod client;
+mod evidence;
+mod request;
+mod schedule;
+
+use mimalloc::MiMalloc;
+use pyo3::prelude::*;
+
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
+
+#[pymodule]
+fn _rust(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(cli::run_json, module)?)?;
+    module.add_function(wrap_pyfunction!(cli::run_local_json, module)?)?;
+    client::register(module)?;
+    evidence::register(module)
+}

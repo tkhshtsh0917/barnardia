@@ -1,0 +1,106 @@
+"""Exercise archive coverage using synthetic paths and build data."""
+
+from base64 import urlsafe_b64encode
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from scripts import build_runtime_wheel, check_distribution
+
+
+def test_detects_compiler_paths_and_allows_public_sbom():
+    contents = b"native\x00" + b"/tmp/" + b"fixture/source/model.rs"
+
+    assert check_distribution.member_issues("module.so", contents) == ["local build path"]
+    assert check_distribution.member_issues("pkg.dist-info/sboms/pkg.cyclonedx.json", b"{}") == []
+    assert check_distribution.member_issues("logs/trace.jsonl", b"{}")
+    assert check_distribution.member_issues("../escape.py", b"")
+
+
+def test_requires_license_in_the_built_archive():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "pkg.whl"
+        with ZipFile(path, "w") as wheel:
+            wheel.writestr("pkg/__init__.py", "")
+        assert ("(archive)", "missing license") in check_distribution.audit_archive(path)
+
+
+def test_remap_flags_keep_spaces_in_source_prefix():
+    environment = {"CARGO_HOME": "/test/cargo", "RUSTUP_HOME": "/test/rustup"}
+    flags = build_runtime_wheel.remap_flags(Path("/test/source dir"), environment)
+
+    assert "--remap-path-prefix=/test/source dir=/barnardia" in flags
+    assert "--remap-path-prefix=/test/cargo=/cargo" in flags
+
+
+def test_runtime_wheel_checks_notice_declarations_and_record_digests():
+    info = "barnardia_runtime-0.1.0.dist-info"
+    metadata_path = f"{info}/METADATA"
+    record_path = f"{info}/RECORD"
+    notice_path = f"{info}/licenses/THIRD-PARTY-NOTICES.txt"
+    files = {
+        metadata_path: (
+            b"Metadata-Version: 2.4\nName: barnardia-runtime\n"
+            b"License-Expression: Apache-2.0 AND MIT\nLicense-File: LICENSE\n"
+            b"License-File: THIRD-PARTY-NOTICES.txt\nLicense-File: THIRD-PARTY-RUST.html\n"
+        ),
+        f"{info}/licenses/LICENSE": b"project license",
+        notice_path: b"dependency license",
+        f"{info}/licenses/THIRD-PARTY-RUST.html": b"Rust library license",
+    }
+    record = []
+    for name, contents in files.items():
+        digest = urlsafe_b64encode(sha256(contents).digest()).decode().rstrip("=")
+        record.append(f"{name},sha256={digest},{len(contents)}")
+    files[record_path] = ("\n".join([*record, f"{record_path},,"]) + "\n").encode()
+
+    assert check_distribution.wheel_metadata_issues(files) == []
+    files[notice_path] = b"changed notice"
+    assert (notice_path, "invalid wheel RECORD digest or size") in check_distribution.wheel_metadata_issues(
+        files
+    )
+    del files[notice_path]
+    assert (
+        metadata_path,
+        "declared license is missing or empty: THIRD-PARTY-NOTICES.txt",
+    ) in check_distribution.wheel_metadata_issues(files)
+
+
+def test_sdist_marks_only_platform_dependent_license_fields():
+    import io
+    import tarfile
+    from email import message_from_bytes
+
+    from scripts import build_runtime_sdist
+
+    with TemporaryDirectory() as directory:
+        source, target = (Path(directory) / name for name in ("source.tar.gz", "target.tar.gz"))
+        root = "barnardia_runtime-0.1.0"
+        files = {
+            f"{root}/PKG-INFO": (
+                b"Metadata-Version: 2.4\nName: barnardia-runtime\nVersion: 0.1.0\n"
+                b"License-Expression: Apache-2.0\nLicense-File: LICENSE\n\nDescription\n"
+            ),
+            f"{root}/LICENSE": b"license",
+            f"{root}/pyproject.toml": b'[build-system]\nbuild-backend = "maturin"\n',
+        }
+        with tarfile.open(source, "w:gz") as archive:
+            for name, contents in files.items():
+                member = tarfile.TarInfo(name)
+                member.size = len(contents)
+                archive.addfile(member, io.BytesIO(contents))
+        assert check_distribution.audit_archive(source)
+        build_runtime_sdist.prepare_archive(source, target)
+        assert check_distribution.audit_archive(target) == []
+        with tarfile.open(target, "r:gz") as archive:
+            metadata = message_from_bytes(archive.extractfile(f"{root}/PKG-INFO").read())
+            assert metadata.get_all("Dynamic") == ["License-Expression", "License-File"]
+            assert metadata.get_payload() == "Description\n"
+            assert archive.extractfile(f"{root}/LICENSE").read() == b"license"
+            backend = build_runtime_sdist.BACKEND_PACKAGE
+            pyproject = archive.extractfile(f"{root}/pyproject.toml").read()
+            assert f'build-backend = "{backend}.runtime_wheel_backend"'.encode() in pyproject
+            assert b'backend-path = ["."]' in pyproject
+            for filename in build_runtime_sdist.BACKEND_FILES:
+                assert archive.extractfile(f"{root}/{backend}/{filename}").read()

@@ -1,0 +1,334 @@
+# Reranker training
+
+[Documentation home](index.md)
+
+Train a residual ranking head on frozen embeddings from a local Transformers model. The same cosine
+prior, dataset, and training budget are shared by independent and
+candidate-attention heads. Choose either gain-normalized listwise cross entropy
+or the negative log probability of the optimal unordered three-document sets.
+The setwise objective marginalizes ties at the selection boundary.
+
+## Train with a local embedding model
+
+Install the training extra from the repository root.
+
+```sh
+python -m pip install '.[training]'
+```
+
+Use a Transformers encoder that returns a last hidden state and an attention
+mask. Barnardia applies the configured pooling and L2-normalizes the
+embeddings. The default recipe uses masked mean pooling, up to 96 tokens, and
+no prefixes. Supply a JSON recipe with `--config` for a model with different
+input formatting. For example, multilingual E5 uses:
+
+```json
+{
+  "max_length": 96,
+  "pooling": "mean",
+  "query_prefix": "query: ",
+  "document_prefix": "passage: "
+}
+```
+
+Prepare train, validation, and test JSONL files in the
+[frozen panel format](#score-a-frozen-candidate-panel). Each split must have a
+fixed width of at least three candidates per query, complete binary
+judgments, and a positive candidate per query. The validation and test sets
+must use questions outside the training set.
+
+```sh
+barnardia prepare \
+  --encoder ./snapshot --config ./encoder.json \
+  --train train.jsonl --validation validation.jsonl --test test.jsonl \
+  --output ./features
+barnardia train --features ./features --output ./run --seeds 42
+barnardia evaluate --kind embedding --model ./snapshot \
+  --output ./scores test.jsonl --head ./run/listwise-attention-42.pt
+head -n 1 test.jsonl | barnardia rerank --head \
+  ./run/listwise-attention-42.pt --encoder ./snapshot
+```
+
+The preparation step records a digest of the local encoder and tokenizer
+files and the exact preprocessing recipe. Evaluation and inference reuse the
+saved recipe and verify the snapshot. You can move an unchanged snapshot to
+another directory. A custom directory layout or model requiring remote code
+is outside this workflow. Legacy Ruri heads continue to use their original
+prefixes and saved pooling. Heads without a pooling field retain first-token
+pooling during inference.
+
+## Run the JQaRA recipe
+
+To use the original Ruri prefixes with the generic commands, generate the
+recipe with `python examples/encoder/ruri.py > ruri.json`, then run
+`barnardia prepare --config ruri.json` with the input paths above.
+
+Linux CI covers CPython 3.11 through 3.15 with PyTorch 2.15.0,
+Transformers 5.24.0, and PyArrow 26.0.1. See the
+[compatibility policy](compatibility.md#training-api-and-artifact-compatibility)
+for the public Python API and saved formats. The encoder reads a local model snapshot. Supply JQaRA dev
+and test Parquet files and the Ruri fine-tuning JQaRA subset for overlap checks.
+The JQaRA recipes also skip the 24 test IDs reserved by the original pilot
+evaluations (12 per pilot under deterministic hash ordering).
+
+```sh
+python -m barnardia.train.features.jqara \
+  --dev /path/to/dev-00000-of-00001.parquet \
+  --test /path/to/test-00000-of-00001.parquet \
+  --upstream /path/to/ruri/jqara/train-00000-of-00001.parquet \
+  --encoder /path/to/ruri-v3-30m-snapshot --output ./features
+
+barnardia train --features ./features --output ./run
+```
+
+The feature directory contains train, validation, and test tensors with rows
+in candidate order. Each split stores normalized query vectors `[B,D]`,
+normalized document vectors `[B,M,D]`, binary judgments `[B,M]`, query IDs,
+and candidate IDs. Every window needs a relevant candidate. Width may differ
+across splits. Keep queries disjoint and reuse the same test candidate pools
+when comparing checkpoints. Training writes one checkpoint per recipe and
+seed and a JSON metrics report with retrieval order and cosine baselines.
+Validation nDCG@10 selects the epoch and residual weight within each run.
+New features use attention-mask-aware mean pooling and L2 normalization.
+Feature metadata and trained ranking heads record their pooling method.
+[Ruri pooling configuration](https://huggingface.co/cl-nagoya/ruri-v3-30m/blob/main/1_Pooling/config.json)
+For comparable results with the new cosine baseline, regenerate legacy
+first-token features and retrain the head. Older heads retain first-token
+pooling when loaded.
+
+Feature and cross-encoder run directories contain local model or dataset
+paths required by follow-up commands. Keep those directories local.
+New residual ranking heads omit the encoder path. Supply the same snapshot
+with `--encoder` when ranking.
+
+## Rank with a saved head
+
+```sh
+barnardia rerank --head ./run/setwise-independent-44.pt \
+  --encoder /path/to/ruri-v3-30m-snapshot --input examples/local-score-request.json
+```
+
+This example scores a single list and returns document IDs and scores in
+descending order. See the [CLI guide](commands.md#rerank-one-candidate-list)
+for a scheduled local request that returns top-k IDs and window provenance. For raw document parts,
+combine title and body with a space to match the training input. Scores are
+window-local for the attention head. For fixed-size selection, take the first
+three IDs. Setwise evaluation tracks Recall@3 and the fraction of queries
+whose selected set has the maximum achievable number of relevant documents.
+The recipe uses binary relevance judgments. Measuring reader utility and
+cross-document evidence coverage requires corresponding annotations.
+
+Run the loss and model tests from the repository root with
+`python -I -m pytest tests`.
+
+## Compare on matched windows and distill a cross-encoder
+
+The matched recipe builds 20-document windows with two relevant candidates
+and six negatives from each third of the cosine-ranked negative pool. It
+matches the distribution of the two positive rank bands (1–5, 6–10, 11–20)
+across splits. It excludes the test IDs recorded in
+`./features/query-splits.json`, which the JQaRA recipe above writes alongside
+the tensors. This evaluation uses judged windows and measures ranking
+conditional on that candidate construction.
+
+```sh
+python -m barnardia.train.features.matched \
+  --dev /path/to/dev-00000-of-00001.parquet \
+  --test /path/to/test-00000-of-00001.parquet \
+  --upstream /path/to/ruri/jqara/train-00000-of-00001.parquet \
+  --encoder /path/to/ruri-v3-30m-snapshot \
+  --v1-splits ./features/query-splits.json --output ./matched
+python -m barnardia.train.encoders.cross.teacher --features ./matched \
+  --model /path/to/ruri-v3-reranker-310m-snapshot --output ./teacher
+barnardia train --features ./matched --teacher ./teacher --output ./run-distilled
+```
+
+The cross-encoder scores each query and document pair from the saved manifest.
+Training checks query IDs and candidate order before using those scores.
+Distilled heads add a KL term against per-window standardized teacher scores
+to the original supervised objective and cosine-prior regularizer. Only
+training teacher scores enter the loss. At inference, use the same `rank`
+command with a `distilled-*.pt` checkpoint and the frozen embedding encoder.
+
+To compare another embedding backbone, preserve the same judged windows and
+rerun training with re-encoded features. The cross-encoder scores can be reused
+because query and candidate IDs stay in the same order.
+
+```sh
+python -m barnardia.train.features.reencode --features ./matched \
+  --encoder /path/to/ruri-v3-130m-snapshot --output ./matched-130m
+barnardia train --features ./matched-130m \
+  --teacher ./teacher --output ./run-130m
+```
+
+## Fine-tune a cross-encoder on judged windows
+
+Use a local single-logit Transformers classifier such as
+`hotchpotch/japanese-reranker-tiny-v2`. The embedding table stays frozen.
+Each optimizer batch contains whole query windows. The four arms cross
+listwise and setwise losses with the use of aligned teacher logits.
+Select each arm's checkpoint by validation nDCG@10 before scoring test data.
+
+```sh
+python -m barnardia.train.encoders.cross.train --model /path/to/tiny-snapshot \
+  --features ./matched --teacher ./teacher --output ./cross-run
+python -m barnardia.bench.cross_encoder --training ./cross-run \
+  --matched ./matched --unseen ./features \
+  --teacher-model /path/to/310m-snapshot --output ./cross-eval
+```
+
+The additional test panel uses `./features/test.pt` from the first JQaRA
+recipe. The matched recipe excludes those queries. Its candidate widths
+can differ from the matched panel, so report the panels separately.
+Omit `--teacher-model` to evaluate without a teacher baseline.
+The benchmark times one whole query at a time,
+including tokenization, model forward and sorting, after warm-up.
+The raw score file preserves the order of each panel's manifest.
+
+A checkpoint contains the trained parameters. Use the exact original model
+snapshot and the checkpoint named in `training.json` to export a standalone
+model directory for inference with Transformers.
+
+```sh
+python -m barnardia.train.encoders.cross.export --model /path/to/tiny-snapshot \
+  --checkpoint ./cross-run/listwise-distilled-42/delta.pt --output ./exported
+```
+
+## Serve a trained cross-encoder locally
+
+[Install the Barnardia CLI](http-runtime.md#http-ranking), then start the
+server and run the CLI from another shell.
+
+```sh
+python -m barnardia.serve.cross_encoder --model ./exported --port 18087
+BARNARDIA_MODEL=local-cross BARNARDIA_BASE_URL=http://127.0.0.1:18087/v1 \
+  barnardia rerank < examples/deal-request.json
+```
+
+The loopback adapter returns a complete structured permutation. It scores
+query/document pairs independently inside each window. The provider response
+omits LLM token usage, so the runtime reports that usage as unknown. For local
+performance comparisons, report scored pairs, calls and wall time.
+
+For a global shortlist, send the whole candidate pool in one `top_window`
+request and configure the final model on the server. For example, this starts a
+two-stage endpoint with a shortlist of 20:
+
+```sh
+python -m barnardia.serve.cross_encoder --model ./first-snapshot \
+  --final-model ./final-snapshot --shortlist 20 --device mps --port 18087
+```
+
+Use `window_size` equal to the candidate count, up to 100, and choose a
+`top_k` no greater than the shortlist when only final-model scores should
+determine the returned results. The candidate texts go through the same
+length-bucketed, 256-token pair scoring as the benchmark. Candidates outside
+the shortlist keep their first-stage order, and ties in final scores follow
+the original candidate order. If the pool fits the shortlist, only the final
+model runs. Use `--device cpu` for a CPU-only launch.
+
+The endpoint executes both stages within one HTTP request. The Rust CLI and
+the Python `Reranker` can apply a request deadline, restrict the number of
+HTTP attempts and replay the observed permutation. Runtime traces record the
+whole provider call. They do not record intermediate scores, or prove that
+server inference was cancelled after a deadline. When the provider call fails,
+the top-window schedule returns an incomplete result with the original prefix.
+
+The Python toolkit also provides an unordered evidence-pair selector and a
+fusion head for frozen full-window and pointwise scores. The
+`barnardia.bench.schedule_search` module compares budget-matched local
+policy searches from saved pointwise scores. Evaluate winners on query
+splits excluded from the search before changing runtime defaults.
+
+## Score a frozen candidate panel
+
+Use `barnardia evaluate` to compare local models with
+exactly the same candidates. Supply a JSONL file with one object per query.
+Each object has a unique `id`, a `query` string, and an ordered `candidates`
+array. Each candidate has an `id`, `text`, and `gain` of 0, 1, or null for an
+unjudged candidate. Candidate IDs must be unique within the query.
+
+```sh
+barnardia evaluate --kind cross --model ./model-snapshot \
+  --output ./cross-scores ./panel.jsonl
+barnardia evaluate --kind embedding --model ./ruri-snapshot \
+  --output ./ruri-scores ./panel.jsonl --head ./checkpoint.pt
+```
+
+The artifact records the SHA-256 of the exact panel bytes, the ordered
+candidate IDs, scores, and elapsed time per query. Compare artifacts only
+after matching the hashes and IDs. Both modes accept `--device`. The embedding
+mode records cosine and any supplied mean-pooling heads. Its timing covers
+encoding and all supplied heads together. Head checkpoint names must have
+distinct stems. The name `cosine` is reserved for the embedding baseline. Use local paths for files that
+contain benchmark text, judgments or weights.
+
+For a cosine-only comparison with a model-specific recipe, pass its JSON with
+`--encoder-config`. The default recipe uses no prefixes. A supplied head
+restores its saved recipe.
+
+For a two-stage comparison, add `--final-model ./final-snapshot --shortlist 20`
+to the cross-encoder command. The first model selects the shortlist and the
+final model reranks it. The other candidates retain their first-stage order
+below the shortlist. When every candidate fits, the final model scores the
+whole query directly. The score artifact records both models and the
+shortlist size. In a two-stage query the final scores encode rank order.
+
+To study shortlist size, report positive recall before the second stage
+alongside final nDCG. The `barnardia.bench.shortlist` helper
+returns the recall and the best nDCG the shortlist could reach with perfect
+ordering. Use a metric cutoff no larger than the shortlist. On queries with
+no judged positives, both metrics are undefined.
+
+### Candidate-aware evidence baselines
+
+The training package includes a lexical baseline for experiments with evidence
+selection. Start with independently scored candidates, keep a shortlist in
+descending score order, and build the features from the same excerpts that the
+reader receives.
+
+```python
+from barnardia.evidence.selection import LexicalEvidence
+
+features = LexicalEvidence.build(query, shortlist_texts)
+positions = features.select(shortlist_scores, k=5, strategy="facets")
+```
+
+Both strategies combine min-max-scaled relevance with a marginal gain, using
+weights of 0.7 and 0.3. `facets` rewards previously uncovered query character
+bigrams, with higher weights for bigrams found in fewer shortlist documents.
+`facility` rewards improved coverage of shortlist documents using Jaccard
+similarity and relevance-weighted target documents. The result contains unique
+shortlist positions in greedy selection order. Equal scores use the input order.
+
+Character overlap is a proxy for coverage and redundancy. Evaluate it against
+independent scoring with the same candidate pool and reader context. Track the
+difference between selecting the right source document and retaining its
+evidence in the actual excerpt.
+
+### Extract source spans for a reader
+
+Use `barnardia.evidence.spans.query_spans` after ranking to preserve the
+original source text and half-open character offsets in each selected document.
+`contiguous` chooses one query-matched span; `complementary` can return two
+nonoverlapping spans with complementary matches. Both use query character
+bigrams and boundary-aligned windows. Pass the end user's question, the
+unmodified source text, and a maximum source character count.
+
+```python
+from barnardia.evidence.spans import query_spans
+
+spans = query_spans(query, source, max_chars=120, strategy="contiguous")
+excerpts = [source[span.start : span.stop] for span in spans]
+```
+
+Measure the reader's rendered prompt before sending it. The source character
+limit does not account for tokenization, document IDs, separators, or chat
+template overhead. Keep the ranked document IDs fixed when comparing span
+extraction, and measure both selected source coverage and the evidence the
+reader actually received.
+
+When an existing excerpt is the source of truth, `extend_anchor` can expand
+its source interval with adjacent text while retaining the entire anchor.
+A reader can try this after accounting for repeated titles and other prompt
+overhead. Keep the earlier excerpt when no extension fits its token budget.
