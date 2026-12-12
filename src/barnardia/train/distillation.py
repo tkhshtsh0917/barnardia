@@ -5,9 +5,12 @@ from pathlib import Path
 import torch
 from torch.nn.functional import softmax
 
+from .encoders.cross.data import validate_window_manifest
+
 
 def read_teacher(features: Path, directory: Path, name: str) -> torch.Tensor:
     data = torch.load(features / f"{name}.pt", weights_only=True)
+    validate_window_manifest(data)
     teacher = torch.load(directory / f"{name}.pt", weights_only=True)
     scores = teacher["scores"].float()
     if (

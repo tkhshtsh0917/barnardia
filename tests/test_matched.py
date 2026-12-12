@@ -52,6 +52,19 @@ def test_teacher_requires_candidate_order_to_match():
             read_teacher(Path(features), Path(teacher), "train")
 
 
+def test_teacher_reader_rejects_legacy_scores_with_misaligned_rows(tmp_path: Path) -> None:
+    features = tmp_path / "features"
+    teacher = tmp_path / "teacher"
+    features.mkdir()
+    teacher.mkdir()
+    manifest = {"qids": ["q1", "q2"], "doc_ids": [["a"], ["b", "c", "d"]]}
+    torch.save(dict(manifest, labels=torch.tensor([[0, 1], [1, 0]])), features / "train.pt")
+    torch.save(dict(manifest, scores=torch.ones(2, 2)), teacher / "train.pt")
+
+    with pytest.raises(ValueError, match="candidate manifest does not match labels"):
+        read_teacher(features, teacher, "train")
+
+
 def test_teacher_distribution_ignores_query_scale_and_shift():
     logits = torch.tensor([[2.0, 8.0, 11.0]])
     torch.testing.assert_close(teacher_distribution(logits), teacher_distribution(3 * logits + 9))
