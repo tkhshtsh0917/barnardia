@@ -4,18 +4,20 @@ import argparse
 import json
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
 
 import torch
 from transformers import AutoTokenizer
 
-from barnardia.rerank.cross_encoder import score
+from barnardia.rerank.cross_encoder import pair_token_limit, score
 from barnardia.train.features.jqara import read_groups
 
 from .checkpoint import load_inference_model
 from .data import inputs_for
 
 
-def main() -> None:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("features", "model", "output"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
@@ -24,40 +26,61 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
+    if min(args.batch_size, args.threads, args.max_length) < 1:
+        parser.error("batch size, threads and max length must be positive")
+    return args
 
-    torch.set_num_threads(args.threads)
+
+def write_scores(args: argparse.Namespace, model: Any, tokenizer: Any, max_length: int, output: Path) -> None:
+    """Score each split and record the effective settings beside the tensors."""
     metadata = json.loads((args.features / "metadata.json").read_text())
     dev, test = (read_groups(metadata["sources"][split]) for split in ("dev", "test"))
-    try:
-        model = load_inference_model(args.model)
-    except ValueError as error:
-        parser.exit(1, f"{error}\n")
-    model = model.to(args.device).eval()
-    tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
-
-    args.output.mkdir(parents=True, exist_ok=False)
     timings = {}
     for name, groups in (("train", dev), ("validation", dev), ("test", test)):
         data = torch.load(args.features / f"{name}.pt", weights_only=True)
         queries, docs = inputs_for(groups, data)
         started = time.monotonic()
         print(f"Scoring {name}: {len(docs)} pairs", flush=True)
-        logits = score(model, tokenizer, queries, docs, args.batch_size, args.max_length, args.device)
+        logits = score(model, tokenizer, queries, docs, args.batch_size, max_length, args.device)
         timings[name] = {"seconds": time.monotonic() - started, "pairs": len(docs)}
         torch.save(
             dict(qids=data["qids"], doc_ids=data["doc_ids"], scores=logits.reshape(data["labels"].shape)),
-            args.output / f"{name}.pt",
+            output / f"{name}.pt",
         )
         print(timings[name], flush=True)
     manifest = {
         "model": str(args.model),
-        "max_length": args.max_length,
+        "max_length": max_length,
         "batch_size": args.batch_size,
         "threads": args.threads,
         "device": args.device,
         "timings": timings,
     }
-    (args.output / "metadata.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (output / "metadata.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+def main() -> None:
+    args = parse_args()
+    if args.output.exists() or args.output.is_symlink():
+        raise SystemExit(f"output exists: {args.output}")
+
+    torch.set_num_threads(args.threads)
+    try:
+        model = load_inference_model(args.model)
+        tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
+        max_length = pair_token_limit(model, tokenizer, args.max_length)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    model = model.to(args.device).eval()
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output.parent) as directory:
+        staging = Path(directory)
+        write_scores(args, model, tokenizer, max_length, staging)
+
+        args.output.mkdir()
+        for artifact in staging.iterdir():
+            artifact.replace(args.output / artifact.name)
 
 
 if __name__ == "__main__":

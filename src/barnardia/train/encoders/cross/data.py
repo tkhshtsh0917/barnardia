@@ -1,11 +1,20 @@
 """Align cached candidate windows with the original cross-encoder inputs."""
 
+from typing import Any
+
 import torch
 
 
-def inputs_for(groups, data):
+def inputs_for(groups: dict[str, Any], data: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Align each cached window with a row of labels before scoring."""
+    qids, doc_ids, labels = data["qids"], data["doc_ids"], data["labels"]
+    if labels.ndim != 2 or len(qids) != len(doc_ids) or len(qids) != labels.size(0):
+        raise ValueError("candidate manifest does not match labels")
+    if any(len(ids) != labels.size(1) for ids in doc_ids):
+        raise ValueError("candidate manifest does not match labels")
+
     queries, documents = [], []
-    for qid, ids in zip(data["qids"], data["doc_ids"], strict=True):
+    for qid, ids in zip(qids, doc_ids, strict=True):
         rows = groups[qid]
         by_id = {row["passage_row_id"]: row for row in rows}
         for doc_id in ids:
@@ -27,6 +36,4 @@ def load_split(features, name, groups):
     ):
         raise ValueError("expected fully judged query windows")
     queries, docs = inputs_for(groups, data)
-    if len(docs) != labels.numel() or any(len(ids) != labels.shape[1] for ids in data["doc_ids"]):
-        raise ValueError("candidate manifest does not match labels")
     return queries, docs, labels

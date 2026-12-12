@@ -149,7 +149,10 @@ barnardia train --features ./matched --teacher ./teacher --output ./run-distille
 
 Use a local single-logit cross-encoder snapshot with all inference weights,
 including the classification head. The teacher command validates the model
-before creating the output directory.
+before scoring. The batch size, thread count, and requested token limit
+must be positive. The effective token limit includes special tokens and
+leaves room for both the query and the document. The command saves all three
+splits to the output directory after scoring succeeds.
 
 The cross-encoder scores each query and document pair from the saved manifest.
 Training checks query IDs and candidate order before using those scores.
