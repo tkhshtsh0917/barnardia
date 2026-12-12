@@ -59,6 +59,3 @@ to score candidates on your machine, or connect to a model you already serve.
 
 Barnardia source code is licensed under [Apache 2.0](https://github.com/tkhshtsh0917/barnardia/blob/main/LICENSE). External
 model weights and datasets have their own terms.
-
-The earlier split packages and their release artifacts are available in the
-[public archive](https://github.com/tkhshtsh0917/barnardia-legacy/releases).

@@ -30,12 +30,8 @@ recipe. See the [training guide](training.md) for the `prepare`, `train`,
 `evaluate`, and local `rerank` commands and their input and output fields.
 Treat additional response fields as additive.
 
-The unified package is installed as `barnardia`. If you are replacing
-the split `barnardia-runtime` and `barnardia-training` distributions, update
-client code to use the imports and commands in this guide. For Ruri
-preprocessing, generate an encoder configuration with
-`examples/encoder/ruri.py`. The archived split release includes its original
-packages and documentation.
+For Ruri preprocessing, generate an encoder configuration with
+`examples/encoder/ruri.py`.
 
 Other training modules provide research recipes whose Python implementation
 and intermediate files can evolve. Use the original package version and
