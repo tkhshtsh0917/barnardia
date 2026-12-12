@@ -204,5 +204,14 @@ def test_mcp_stdio(endpoint_options):
             assert result.structuredContent["ids"] == ["b", "a"]
             invalid = await session.call_tool("rerank", {**REQUEST, "candidates": [{"id": 1, "text": "A"}]})
             assert invalid.isError
+            for invalid_field in (
+                {"top_k": True},
+                {"top_k": "1"},
+                {"top_k": 1.0},
+                {"top_k": None},
+                {"schedule": "deal"},
+            ):
+                invalid = await session.call_tool("rerank", {**REQUEST, **invalid_field})
+                assert invalid.isError, invalid_field
 
     asyncio.run(asyncio.wait_for(exchange(), 20))

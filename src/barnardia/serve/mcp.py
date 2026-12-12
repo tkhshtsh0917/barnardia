@@ -2,8 +2,10 @@
 
 import asyncio
 
-from mcp.server.fastmcp import FastMCP
-from pydantic import BaseModel, ConfigDict, StrictStr
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import Tool
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
 
 
 class CandidateInput(BaseModel):
@@ -22,15 +24,38 @@ class RankingResult(BaseModel):
     reason: str | None
 
 
+class RankingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: StrictStr
+    candidates: list[CandidateInput]
+    top_k: StrictInt | None = None
+
+
 def serve(service, host, port):
-    server = FastMCP("Barnardia")
+    server = Server("Barnardia")
 
-    @server.tool()
-    async def rerank(query: str, candidates: list[CandidateInput], top_k: int | None = None) -> RankingResult:
-        """Rank candidate documents with id and text fields for this query."""
-        request = {"query": query, "candidates": [candidate.model_dump() for candidate in candidates]}
-        if top_k is not None:
-            request["top_k"] = top_k
-        return RankingResult.model_validate(await asyncio.to_thread(service, request))
+    @server.list_tools()
+    async def list_tools() -> list[Tool]:
+        return [
+            Tool(
+                name="rerank",
+                description="Rank candidate documents with id and text fields for this query.",
+                inputSchema=RankingRequest.model_json_schema(),
+                outputSchema=RankingResult.model_json_schema(),
+            )
+        ]
 
-    server.run(transport="stdio")
+    @server.call_tool()
+    async def call_tool(name, arguments):
+        if name != "rerank":
+            raise ValueError("unknown tool")
+        request = RankingRequest.model_validate(arguments).model_dump(exclude_unset=True)
+        result = await asyncio.to_thread(service, request)
+        return RankingResult.model_validate(result).model_dump()
+
+    async def run():
+        async with stdio_server() as (reader, writer):
+            await server.run(reader, writer, server.create_initialization_options())
+
+    asyncio.run(run())
