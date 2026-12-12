@@ -135,9 +135,9 @@ uvx barnardia bench --kind endpoint --schedule deal --window-size 20 --quota 4 -
 to select heads and saves checkpoints and test metrics.
 [Panel format and training recipes](training.md)
 
-The `endpoint` and `local` benchmarks time the whole scheduled request,
-including model calls, after backend construction. Their first query is
-included. They report complete-query count, mean nDCG@10 over queries with
+The `endpoint` and `local` benchmarks time each full request after backend
+construction. Endpoint and embedding-head modes start timing at the first
+query. Local cross-encoder mode warms up first. These modes report complete-query count, mean nDCG@10 over queries with
 a judged positive, and query latency (median and nearest-rank p95).
 Fallback rankings enter the quality calculation. For binary panels an
 unjudged document contributes zero gain. Each panel output records the

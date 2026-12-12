@@ -14,7 +14,7 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
     for name in ("first", "final"):
         path = tmp_path / name
         make_snapshot(path)
-        config = AutoConfig.from_pretrained(path, num_labels=1)
+        config = AutoConfig.from_pretrained(path, num_labels=1, max_position_embeddings=32)
         model = AutoModelForSequenceClassification.from_config(config)
         model.save_pretrained(path)
 
@@ -28,7 +28,7 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
     ]
     candidates = [
         {"id": identifier, "text": text, "gain": int(identifier == "first")}
-        for identifier, text in (("first", "a"), ("second", "a"), ("third", "b"))
+        for identifier, text in (("first", "a"), ("second", "a"), ("third", "b " * 50))
     ]
     request = {"query": "query", "candidates": candidates, "top_k": 3}
 

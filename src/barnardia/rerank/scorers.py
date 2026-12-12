@@ -27,6 +27,8 @@ def cross_scorer(path: Path, device: str, *, max_length: int = 256, checkpoint: 
         restore(model, checkpoint)
 
     model.to(device).eval()
+    limits = (tokenizer.model_max_length, getattr(model.config, "max_position_embeddings", None))
+    max_length = min([max_length, *(limit for limit in limits if type(limit) is int and limit > 0)])
 
     def run(query: str, texts: list[str]) -> Scores:
         return {"score": score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)}
