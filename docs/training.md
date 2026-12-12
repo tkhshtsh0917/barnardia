@@ -59,9 +59,10 @@ pooling during inference.
 
 ## Run the JQaRA recipe
 
-To use the original Ruri prefixes with the generic commands, generate the
-recipe with `python examples/encoder/ruri.py > ruri.json`, then run
-`barnardia prepare --config ruri.json` with the input paths above.
+To use the original Ruri prefixes with the generic commands, download
+[`ruri.py`](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/encoder/ruri.py).
+Run `python ruri.py > ruri.json`, then run `barnardia prepare --config ruri.json`
+with the input paths above.
 
 Linux CI covers CPython 3.11 through 3.15 with PyTorch 2.15.0,
 Transformers 5.24.0, and PyArrow 26.0.1. See the
@@ -103,9 +104,12 @@ with `--encoder` when ranking.
 
 ## Rank with a saved head
 
+Download [`local-score-request.json`](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/local-score-request.json)
+to your working directory.
+
 ```sh
 barnardia rerank --head ./run/setwise-independent-44.pt \
-  --encoder /path/to/ruri-v3-30m-snapshot --input examples/local-score-request.json
+  --encoder /path/to/ruri-v3-30m-snapshot --input local-score-request.json
 ```
 
 This example scores a single list and returns document IDs and scores in
