@@ -17,45 +17,42 @@ own reranker with the Python toolkit.
 
 ## Try it
 
-Install the Python package with `python -m pip install barnardia`, or try
-the CLI with `uvx barnardia --help`.
-
-From a checkout with Python, Rust, and a C compiler, run the offline example.
-
-```sh
-uvx --from . barnardia fake < examples/fake-request.json
-```
-
-The fake ranker preserves candidate order within each window. Use it to see
-the result format and scheduling behavior before connecting a model.
-
-To rank with an OpenAI-compatible endpoint that supports JSON Schema responses:
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed,
+paste this into a shell. `uvx` fetches Barnardia from PyPI. You can run the
+example from any directory, and it needs no model or API key.
 
 ```sh
-export BARNARDIA_BASE_URL=http://127.0.0.1:8000/v1
-export BARNARDIA_MODEL=your-model
-uvx --from . barnardia rerank < examples/deal-request.json
+uvx barnardia fake <<'JSON'
+{
+  "candidates": [
+    {"id": "orange", "text": "An orange is a citrus fruit."},
+    {"id": "apple", "text": "An apple is a pome."}
+  ],
+  "window_size": 2,
+  "quota": 1,
+  "top_k": 1
+}
+JSON
 ```
 
-Set `BARNARDIA_API_KEY` if your endpoint requires authentication. For OpenAI
-Structured Outputs, see the [schema compatibility settings](https://tkhshtsh0917.github.io/barnardia/http-runtime/#structured-output-compatibility). The
-[example request](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/deal-request.json) runs two preliminary windows and
-one final window. The response includes ranked IDs, per-item provenance, and
-`complete`, which tells you whether the schedule finished.
+The demo preserves the input order, so the first candidate is returned.
 
-For training, install the `training` extra with `python -m pip install '.[training]'`.
-Use `barnardia train` for training and `barnardia rerank --head` for local inference.
+```json
+{"ids":["orange"],"provenance":["FinalWindow"],"complete":true,"reason":null}
+```
 
-See [CLI commands and serving protocols](https://tkhshtsh0917.github.io/barnardia/commands/) for REST, gRPC, MCP, and end-to-end benchmarking.
+Run `uvx barnardia --help` to see the commands. To use Barnardia in your
+Python environment, run `python -m pip install barnardia`.
 
 ## Explore further
 
-[Browse the documentation and API reference](https://tkhshtsh0917.github.io/barnardia/).
+[Read the quickstart](https://tkhshtsh0917.github.io/barnardia/#quickstart) · [PyPI](https://pypi.org/project/barnardia/)
 
 - [Use Barnardia from Python](https://tkhshtsh0917.github.io/barnardia/python/) or [configure an HTTP endpoint](https://tkhshtsh0917.github.io/barnardia/http-runtime/)
+- [Run the CLI or serve over REST, gRPC, or MCP](https://tkhshtsh0917.github.io/barnardia/commands/)
 - [Choose a schedule](https://tkhshtsh0917.github.io/barnardia/schedules/), [replay runs](https://tkhshtsh0917.github.io/barnardia/replay/), or [select evidence](https://tkhshtsh0917.github.io/barnardia/evidence-selection/)
 - [Train and evaluate a reranker](https://tkhshtsh0917.github.io/barnardia/training/)
-- [Contribute](https://tkhshtsh0917.github.io/barnardia/contributing/) or browse the [documentation index](https://tkhshtsh0917.github.io/barnardia/)
+- [Contribute](https://tkhshtsh0917.github.io/barnardia/contributing/) or browse the [API reference](https://tkhshtsh0917.github.io/barnardia/#api-reference)
 
 Barnardia source code is licensed under [Apache 2.0](https://github.com/tkhshtsh0917/barnardia/blob/main/LICENSE). External
 model weights and datasets have their own terms.

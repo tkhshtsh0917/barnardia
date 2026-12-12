@@ -5,27 +5,26 @@
 ## HTTP ranking
 
 The HTTP mode uses an OpenAI-compatible `/chat/completions` endpoint and JSON
-Schema output. The input additionally requires a `query` string. The API key is
-read from the environment. Install the CLI from the repository root:
-
-```sh
-python -m pip install .
-```
+Schema output. Set `BARNARDIA_API_KEY` if your endpoint requires
+authentication. To try the CLI before connecting a model, see the
+[quickstart](index.md#quickstart).
 
 ```sh
 export BARNARDIA_BASE_URL=http://127.0.0.1:8000/v1
 export BARNARDIA_MODEL=your-model
-export BARNARDIA_API_KEY=your-key
-barnardia rerank < request.json
+uvx barnardia rerank --query 'Which fruit is citrus?' \
+  --candidate 'An orange is a citrus fruit.' --candidate 'An apple is a pome.' --top-k 1
 ```
 
 Start with fixed Deal for multiple windows and structured permutations on
-endpoints that support JSON Schema. The example runs two preliminary windows
-and one final window. Set `window_size` and `quota` so the final window can
-hold every finalist and still return the requested `top_k`.
+endpoints that support JSON Schema. Download
+[deal-request.json](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/deal-request.json)
+to run two preliminary windows and one final window. Set `window_size` and
+`quota` so the final window can hold every finalist and still return the
+requested `top_k`.
 
 ```sh
-barnardia rerank < examples/deal-request.json
+uvx barnardia rerank --input deal-request.json
 ```
 
 Use the same JSON with Python's `Reranker.rerank`:
@@ -37,7 +36,7 @@ from pathlib import Path
 from barnardia import Reranker
 
 ranker = Reranker(base_url="http://127.0.0.1:8000/v1", model="your-model")
-execution = ranker.rerank(json.loads(Path("examples/deal-request.json").read_text()))
+execution = ranker.rerank(json.loads(Path("deal-request.json").read_text()))
 result = execution["result"]
 if result["complete"]:
     print(result["ids"])

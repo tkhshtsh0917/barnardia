@@ -2,10 +2,10 @@
 
 [Documentation home](index.md)
 
-Install from the repository root with a Rust toolchain and C compiler.
+Install the library in your Python environment from PyPI.
 
 ```sh
-python -m pip install .
+python -m pip install barnardia
 python -m barnardia --version
 ```
 
@@ -13,9 +13,9 @@ This installs the Python library and the `barnardia` command. Add the
 `training` extra to train or run local ranking heads. The default install
 is sufficient for endpoint inference, replay, and evidence selection.
 
-After installation, Python can import Barnardia from the repository root or
-from another directory. Use `python -m pip install -e .` if you are editing
-the source. To build a wheel for distribution, follow the
+For an editable installation, run `python -m pip install -e .` from a
+checkout with a Rust toolchain and C compiler. To build a wheel for
+distribution, follow the
 [release build and audit procedure](contributing.md#build-and-audit-distribution-wheels).
 
 ```python

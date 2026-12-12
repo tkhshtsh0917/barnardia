@@ -10,10 +10,10 @@ The setwise objective marginalizes ties at the selection boundary.
 
 ## Train with a local embedding model
 
-Install the training extra from the repository root.
+Install Barnardia with the training extra.
 
 ```sh
-python -m pip install '.[training]'
+python -m pip install 'barnardia[training]'
 ```
 
 Use a Transformers encoder that returns a last hidden state and an attention

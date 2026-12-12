@@ -1,9 +1,10 @@
 # Rerank, serve, train, and benchmark
 
-From a checkout with a Rust toolchain and C compiler, use uv to launch the CLI
-in its own environment. A compatible prebuilt wheel can replace the checkout
-path. Install the published release with `pip install barnardia` or run
-`uvx barnardia --help`.
+Run the published CLI with `uvx barnardia --help`. For a demo that needs
+no model, start with the [quickstart](index.md#quickstart).
+
+For development, run the CLI from a checkout with a Rust toolchain and C
+compiler, or pass a compatible wheel directly.
 
 ```sh
 uvx --from . barnardia --help
@@ -16,9 +17,8 @@ Set `BARNARDIA_BASE_URL` and `BARNARDIA_MODEL`, or pass `--base-url` and
 `--model`. Supply credentials through `BARNARDIA_API_KEY` when required.
 
 ```sh
-uvx --from . barnardia rerank --query 'Which fruit is citrus?' \
+uvx barnardia rerank --query 'Which fruit is citrus?' \
   --candidate 'Orange is a citrus fruit.' --candidate 'An apple is a pome.' --top-k 1
-barnardia rerank --input examples/deal-request.json
 ```
 
 Inline candidates receive string IDs starting at 1. For original document
@@ -29,11 +29,15 @@ chat-completions endpoint. Anthropic offers a chat-completions compatibility
 endpoint with provider-specific feature and credential requirements.
 [Endpoint configuration](http-runtime.md) · [Anthropic compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)
 
-To call a loaded model, pass a saved head and encoder snapshot.
+For a multi-window request, download [deal-request.json](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/deal-request.json)
+and run `uvx barnardia rerank --input deal-request.json`.
+
+To call a loaded model, pass a saved head, an encoder snapshot, and a request
+such as [local-deal-request.json](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/local-deal-request.json).
 
 ```sh
-uvx --from '.[training]' barnardia rerank --head head.pt --encoder ./encoder \
-  --input examples/local-deal-request.json
+uvx --from 'barnardia[training]' barnardia rerank --head head.pt --encoder ./encoder \
+  --input local-deal-request.json
 ```
 
 A local scheduled request returns IDs, provenance and completion status.
@@ -50,9 +54,9 @@ fields accepted by the in-memory scheduler.
 ## Serve a backend
 
 ```sh
-uvx --from . barnardia serve --port 8090
-uvx --from '.[grpc]' barnardia serve grpc --port 50051
-uvx --from '.[mcp]' barnardia serve mcp
+uvx barnardia serve --port 8090
+uvx --from 'barnardia[grpc]' barnardia serve grpc --port 50051
+uvx --from 'barnardia[mcp]' barnardia serve mcp
 ```
 
 HTTP and gRPC bind to loopback by default. Set the upstream endpoint and
@@ -92,10 +96,10 @@ control and TLS boundary.
 ## Train and benchmark
 
 ```sh
-uvx --from '.[training]' barnardia train --features ./features --output ./heads
-uvx --from '.[training]' barnardia bench --kind local --head ./heads/listwise-attention-42.pt \
+uvx --from 'barnardia[training]' barnardia train --features ./features --output ./heads
+uvx --from 'barnardia[training]' barnardia bench --kind local --head ./heads/listwise-attention-42.pt \
   --encoder ./encoder --schedule deal --window-size 20 --quota 4 --output ./scores test.jsonl
-barnardia bench --kind endpoint --schedule deal --window-size 20 --quota 4 --output ./endpoint-scores test.jsonl
+uvx barnardia bench --kind endpoint --schedule deal --window-size 20 --quota 4 --output ./endpoint-scores test.jsonl
 ```
 
 `prepare` creates the feature directory. `train` uses the validation split
