@@ -147,7 +147,7 @@ The cross-encoder scores each query and document pair from the saved manifest.
 Training checks query IDs and candidate order before using those scores.
 Distilled heads add a KL term against per-window standardized teacher scores
 to the original supervised objective and cosine-prior regularizer. Only
-training teacher scores enter the loss. At inference, use the same `rank`
+training teacher scores enter the loss. At inference, use the same `rerank`
 command with a `distilled-*.pt` checkpoint and the frozen embedding encoder.
 
 To compare another embedding backbone, preserve the same judged windows and
@@ -196,13 +196,19 @@ python -m barnardia.train.encoders.cross.export --model /path/to/tiny-snapshot \
 
 ## Serve a trained cross-encoder locally
 
-[Install the Barnardia CLI](http-runtime.md#http-ranking), then start the
-server and run the CLI from another shell.
+After exporting the model, start the local server.
 
 ```sh
 python -m barnardia.serve.cross_encoder --model ./exported --port 18087
+```
+
+In another shell, download the example request and run the CLI.
+
+```sh
+curl --fail --location --output deal-request.json \
+  https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/deal-request.json
 BARNARDIA_MODEL=local-cross BARNARDIA_BASE_URL=http://127.0.0.1:18087/v1 \
-  barnardia rerank < examples/deal-request.json
+  barnardia rerank --input deal-request.json
 ```
 
 The loopback adapter returns a complete structured permutation. It scores

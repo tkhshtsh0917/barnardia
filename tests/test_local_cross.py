@@ -53,6 +53,15 @@ def test_cross_encoder_requires_room_for_both_inputs(tmp_path):
     assert scorer("query", ["a"])["score"].shape == (1,)
 
 
+def test_cross_encoder_rejects_multiple_logits_at_startup(tmp_path):
+    make_snapshot(tmp_path)
+    config = AutoConfig.from_pretrained(tmp_path, num_labels=2)
+    AutoModelForSequenceClassification.from_config(config).save_pretrained(tmp_path)
+
+    with pytest.raises(ValueError, match="one logit per pair, configured num_labels=2"):
+        cross_scorer(tmp_path, "cpu")
+
+
 def test_cross_encoder_reserves_padding_positions(tmp_path):
     make_snapshot(tmp_path)
     config = RobertaConfig(

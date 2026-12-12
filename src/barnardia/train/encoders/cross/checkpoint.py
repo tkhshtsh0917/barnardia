@@ -11,6 +11,11 @@ def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
     model, loading = AutoModelForSequenceClassification.from_pretrained(
         path, local_files_only=True, output_loading_info=True
     )
+    if model.config.num_labels != 1:
+        raise ValueError(
+            f"cross-encoder must return one logit per pair, configured num_labels={model.config.num_labels}"
+        )
+
     missing = set(loading["missing_keys"])
     if checkpoint is not None:
         missing -= restore(model, checkpoint)
