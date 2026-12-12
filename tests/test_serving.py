@@ -192,7 +192,7 @@ def test_mcp_stdio(endpoint_options):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    async def exchange():
+    async def exchange() -> None:
         params = StdioServerParameters(
             command=sys.executable, args=["-I", "-m", "barnardia", "serve", "mcp", *endpoint_options]
         )

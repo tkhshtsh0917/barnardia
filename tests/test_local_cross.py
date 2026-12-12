@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 import pytest
@@ -53,7 +54,7 @@ def test_cross_encoder_requires_room_for_both_inputs(tmp_path):
     assert scorer("query", ["a"])["score"].shape == (1,)
 
 
-def test_cross_encoder_rejects_multiple_logits_at_startup(tmp_path):
+def test_cross_encoder_rejects_multiple_logits_at_startup(tmp_path: Path) -> None:
     make_snapshot(tmp_path)
     config = AutoConfig.from_pretrained(tmp_path, num_labels=2)
     AutoModelForSequenceClassification.from_config(config).save_pretrained(tmp_path)

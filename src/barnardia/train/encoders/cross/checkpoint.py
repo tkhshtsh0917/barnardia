@@ -8,6 +8,7 @@ from transformers import AutoModelForSequenceClassification
 
 
 def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
+    """Load a complete single-logit classifier, with an optional training delta."""
     model, loading = AutoModelForSequenceClassification.from_pretrained(
         path, local_files_only=True, output_loading_info=True
     )

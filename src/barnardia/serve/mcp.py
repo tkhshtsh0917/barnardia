@@ -1,6 +1,8 @@
 """Expose the rerank tool over MCP stdio."""
 
 import asyncio
+from collections.abc import Callable
+from typing import Any
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -27,6 +29,8 @@ class RankingResult(BaseModel):
 
 @with_config(ConfigDict(extra="forbid"))
 class RankingRequest(TypedDict):
+    """Describe the tool arguments, allowing omission of the result count."""
+
     query: StrictStr
     candidates: list[CandidateInput]
     top_k: NotRequired[StrictInt]
@@ -35,7 +39,8 @@ class RankingRequest(TypedDict):
 RANKING_REQUEST = TypeAdapter(RankingRequest)
 
 
-def serve(service, host, port):
+def serve(service: Callable[[dict[str, Any]], dict[str, Any]], host: str, port: int) -> None:
+    """Run the ranking service as an MCP stdio subprocess."""
     server = Server("Barnardia")
 
     @server.list_tools()
@@ -50,14 +55,14 @@ def serve(service, host, port):
         ]
 
     @server.call_tool()
-    async def call_tool(name, arguments):
+    async def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name != "rerank":
             raise ValueError("unknown tool")
         request = RANKING_REQUEST.dump_python(RANKING_REQUEST.validate_python(arguments))
         result = await asyncio.to_thread(service, request)
         return RankingResult.model_validate(result).model_dump()
 
-    async def run():
+    async def run() -> None:
         async with stdio_server() as (reader, writer):
             await server.run(reader, writer, server.create_initialization_options())
 
