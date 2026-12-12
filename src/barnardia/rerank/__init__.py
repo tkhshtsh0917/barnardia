@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from .backend import LocalBackend, add_backend_options, endpoint, schedule_options
+from .backend import LocalBackend, add_backend_options, endpoint, schedule_options, validate_cross_options
 
 
 def main(argv: list[str]) -> None:
@@ -18,6 +18,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--top-k", type=int, help="Result count for --query")
     add_backend_options(parser)
     args = parser.parse_args(argv)
+    validate_cross_options(parser, args)
 
     if args.head and args.base_url:
         parser.error("--head and --base-url cannot be combined")
@@ -46,12 +47,16 @@ def main(argv: list[str]) -> None:
                 "query": args.query,
                 "candidates": [{"id": str(i), "text": text} for i, text in enumerate(args.candidate, 1)],
                 "top_k": k,
-                **schedule_options(args),
+                **({} if args.cross_encoder else schedule_options(args)),
             }
 
         if not isinstance(request, dict):
             parser.error("expected a request object")
-        if args.head:
+        if args.cross_encoder:
+            from .local_cross import load_cross_encoder
+
+            result = load_cross_encoder(args)(request)
+        elif args.head:
             backend = LocalBackend(args.head, args.encoder)
             if "schedule" in request or "window_size" in request:
                 result = backend(request)

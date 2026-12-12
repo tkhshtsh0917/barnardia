@@ -56,6 +56,10 @@ def add_backend_options(parser):
     model = parser.add_mutually_exclusive_group()
     model.add_argument("--head", type=Path, help="Saved in-memory ranking head")
     model.add_argument("--model", help="Upstream model ID (defaults to BARNARDIA_MODEL)")
+    model.add_argument("--cross-encoder", type=Path, help="Local single-logit Transformers snapshot")
+    parser.add_argument("--final-model", type=Path, help="Second local cross-encoder snapshot")
+    parser.add_argument("--shortlist", type=int, help="Number of candidates sent to --final-model")
+    parser.add_argument("--device", help="Cross-encoder device (default cpu)")
     parser.add_argument("--encoder", type=Path, help="Local encoder snapshot for --head")
     parser.add_argument("--base-url", help="Upstream API base (defaults to BARNARDIA_BASE_URL)")
     parser.add_argument(
@@ -63,3 +67,18 @@ def add_backend_options(parser):
     )
     parser.add_argument("--window-size", type=int)
     parser.add_argument("--quota", type=int)
+
+
+def validate_cross_options(parser, args):
+    cascade = args.final_model is not None or args.shortlist is not None
+    if not args.cross_encoder:
+        if cascade or args.device is not None:
+            parser.error("--final-model, --shortlist and --device require --cross-encoder")
+        return
+
+    if args.base_url is not None or args.encoder is not None:
+        parser.error("--cross-encoder cannot be combined with --base-url or --encoder")
+    if any(value is not None for value in (args.schedule, args.window_size, args.quota)):
+        parser.error("--cross-encoder ranks the full pool without schedule options")
+    if cascade and (args.final_model is None or args.shortlist is None or args.shortlist < 1):
+        parser.error("supply both --final-model and a positive --shortlist")

@@ -11,6 +11,7 @@ from barnardia.rerank.backend import (
     add_backend_options,
     endpoint,
     schedule_options,
+    validate_cross_options,
 )
 from barnardia.train.features.panels import load_panel
 
@@ -24,13 +25,18 @@ def main(argv):
     parser.add_argument("panels", nargs="+", type=Path)
     add_backend_options(parser)
     args = parser.parse_args(argv)
-    if (args.kind == "local") != (args.head is not None) or (args.encoder and not args.head):
-        parser.error("local mode requires --head and accepts --encoder")
+    validate_cross_options(parser, args)
+    if (args.kind == "local") != bool(args.head or args.cross_encoder) or (args.encoder and not args.head):
+        parser.error("local mode requires --head or --cross-encoder; --encoder requires --head")
     if args.kind == "local" and args.base_url:
         parser.error("--base-url requires endpoint mode")
 
-    options = schedule_options(args)
-    if args.head:
+    options = {} if args.cross_encoder else schedule_options(args)
+    if args.cross_encoder:
+        from barnardia.rerank.local_cross import load_cross_encoder
+
+        run = load_cross_encoder(args)
+    elif args.head:
         run = LocalBackend(args.head, args.encoder)
     else:
         client = endpoint(args.base_url, args.model)
@@ -44,15 +50,13 @@ def main(argv):
         if dest.exists():
             parser.error(f"output exists: {dest}")
         queries, digest = load_panel(panel)
+        requests = [ranking_request(query, options) for query in queries]
+        if args.cross_encoder:
+            for request in requests[:5]:
+                run(request)
+
         rows = []
-        for query in queries:
-            candidates = [{"id": doc["id"], "text": doc["text"]} for doc in query["candidates"]]
-            request = {
-                **options,
-                "query": query["query"],
-                "candidates": candidates,
-                "top_k": min(10, len(candidates)),
-            }
+        for query, request in zip(queries, requests, strict=True):
             start = time.perf_counter()
             result = run(request)
             seconds = time.perf_counter() - start
@@ -74,16 +78,27 @@ def main(argv):
             "complete_queries": sum(row["result"]["complete"] for row in rows),
             "latency_ms": latency_ms(rows),
         }
-        with dest.open("x") as stream:
-            json.dump(
-                {
-                    "panel_sha256": digest,
-                    "schedule": options,
-                    "kind": args.kind,
-                    "rows": rows,
-                    "summary": summary,
-                },
-                stream,
-                allow_nan=False,
+        report = {
+            "panel_sha256": digest,
+            "schedule": options,
+            "kind": args.kind,
+            "rows": rows,
+            "summary": summary,
+        }
+        if args.cross_encoder:
+            report.update(
+                cross_encoder=args.cross_encoder.name,
+                final_model=args.final_model.name if args.final_model else None,
+                shortlist=args.shortlist,
+                device=args.device or "cpu",
+                warmup_queries=min(5, len(queries)),
             )
+
+        with dest.open("x") as stream:
+            json.dump(report, stream, allow_nan=False)
         print(json.dumps(summary))
+
+
+def ranking_request(query, options):
+    candidates = [{"id": doc["id"], "text": doc["text"]} for doc in query["candidates"]]
+    return {**options, "query": query["query"], "candidates": candidates, "top_k": min(10, len(candidates))}

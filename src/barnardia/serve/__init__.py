@@ -8,6 +8,7 @@ from barnardia.rerank.backend import (
     add_backend_options,
     endpoint,
     schedule_options,
+    validate_cross_options,
 )
 
 
@@ -18,6 +19,7 @@ def main(argv):
     parser.add_argument("--port", type=int, help="Listening port (HTTP 8000, gRPC 50051)")
     add_backend_options(parser)
     args = parser.parse_args(argv)
+    validate_cross_options(parser, args)
 
     if args.protocol == "mcp" and (args.host is not None or args.port is not None):
         parser.error("MCP uses stdio")
@@ -28,8 +30,12 @@ def main(argv):
 
     transport = import_module(f".{args.protocol}", __package__)
     try:
-        options = schedule_options(args)
-        if args.head:
+        options = {} if args.cross_encoder else schedule_options(args)
+        if args.cross_encoder:
+            from barnardia.rerank.local_cross import load_cross_encoder
+
+            backend = load_cross_encoder(args)
+        elif args.head:
             backend = LocalBackend(args.head, args.encoder)
         else:
             client = endpoint(args.base_url, args.model)

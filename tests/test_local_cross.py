@@ -1,0 +1,65 @@
+"""Compare direct cross-encoder ranking through the installed entry points."""
+
+import json
+import subprocess
+import sys
+from urllib.request import Request, urlopen
+
+from test_installed_workflow import make_snapshot
+from test_serving import network_server
+from transformers import AutoConfig, AutoModelForSequenceClassification
+
+
+def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
+    for name in ("first", "final"):
+        path = tmp_path / name
+        make_snapshot(path)
+        config = AutoConfig.from_pretrained(path, num_labels=1)
+        model = AutoModelForSequenceClassification.from_config(config)
+        model.save_pretrained(path)
+
+    options = [
+        "--cross-encoder",
+        str(tmp_path / "first"),
+        "--final-model",
+        str(tmp_path / "final"),
+        "--shortlist",
+        "2",
+    ]
+    candidates = [
+        {"id": identifier, "text": text, "gain": int(identifier == "first")}
+        for identifier, text in (("first", "a"), ("second", "a"), ("third", "b"))
+    ]
+    request = {"query": "query", "candidates": candidates, "top_k": 3}
+
+    def cli(*args, body=""):
+        return subprocess.run(
+            [sys.executable, "-I", "-m", "barnardia", *args],
+            cwd=tmp_path,
+            input=body,
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=90,
+        )
+
+    direct = json.loads(cli("rerank", *options, body=json.dumps(request)).stdout)
+    assert direct["complete"]
+    assert sorted(direct["ids"]) == ["first", "second", "third"]
+    assert direct["ids"].index("first") < direct["ids"].index("second")
+
+    with network_server("http", options) as port:
+        post = Request(
+            f"http://127.0.0.1:{port}/v1/rerank",
+            data=json.dumps(request).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(post, timeout=15) as response:
+            assert json.load(response) == direct
+
+    panel = tmp_path / "panel.jsonl"
+    panel.write_text(json.dumps({"id": "q", "query": request["query"], "candidates": candidates}) + "\n")
+    cli("bench", "--kind", "local", *options, "--output", "out", str(panel))
+    report = json.loads((tmp_path / "out/panel.json").read_text())
+    assert report["rows"][0]["result"] == direct
+    assert report["shortlist"] == 2
