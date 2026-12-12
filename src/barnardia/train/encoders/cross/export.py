@@ -3,9 +3,9 @@
 import argparse
 from pathlib import Path
 
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
-from .checkpoint import restore
+from .checkpoint import load_inference_model
 
 
 def main():
@@ -13,9 +13,8 @@ def main():
     for flag in ("model", "checkpoint", "output"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     args = parser.parse_args()
-    model = AutoModelForSequenceClassification.from_pretrained(args.model, local_files_only=True)
+    model = load_inference_model(args.model, args.checkpoint)
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
-    restore(model, args.checkpoint)
     args.output.mkdir(parents=True, exist_ok=False)
     model.save_pretrained(args.output)
     tokenizer.save_pretrained(args.output)

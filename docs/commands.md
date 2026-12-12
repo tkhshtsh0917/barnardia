@@ -71,14 +71,18 @@ input order at each stage. When the entire pool fits the shortlist, only the
 final model scores it.
 
 With `--input` or stdin, pass `query`, `candidates` with unique string IDs and
-text, and optionally `top_k`. The result reports `Direct` provenance for each
-returned ID. This backend scores up to 1,000 candidates per request and uses
-the full pool directly. Schedule fields apply to the window-based backends.
+text, and optionally `top_k`. The command returns all candidates by default.
+The result reports `Direct` provenance for each returned ID. This backend
+scores up to 1,000 candidates per request and uses the full pool directly.
+Each query–document pair uses up to 256 tokens including special tokens,
+subject to the tokenizer and model limits. The snapshot must include all
+inference weights. Schedule fields apply to the window-based backends.
 
 Pass the same model options to `barnardia serve` to load the snapshots at
 startup, or to `barnardia bench --kind local` to benchmark end-to-end ranking
 on a judged panel. For direct cross-encoder benchmarks, up to five queries
-warm up the model before timing begins.
+warm up the model before timing begins. The server defaults to up to ten
+results per request, and the benchmark measures the top ten.
 
 ## Serve a backend
 

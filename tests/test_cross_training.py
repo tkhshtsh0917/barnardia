@@ -105,12 +105,7 @@ def test_cross_evaluation_saves_available_arms_and_only_paired_deltas(subtests):
                 patch("sys.argv", argv),
                 patch.object(cross_eval.torch, "set_num_threads"),
                 patch.object(cross_eval, "load_panels", return_value={"test": panel}),
-                patch.object(cross_eval, "restore"),
-                patch.object(
-                    cross_eval.AutoModelForSequenceClassification,
-                    "from_pretrained",
-                    side_effect=lambda *args, **kwargs: Classifier(),
-                ),
+                patch.object(cross_eval, "load_inference_model", side_effect=lambda *_: Classifier()),
                 patch.object(cross_eval.AutoTokenizer, "from_pretrained", return_value=Tokenizer()),
             ):
                 cross_eval.main()

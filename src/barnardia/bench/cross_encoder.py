@@ -7,10 +7,10 @@ from pathlib import Path
 from statistics import median
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
 from barnardia.bench.metrics import means, paired_interval, query_metrics
-from barnardia.train.encoders.cross.checkpoint import restore
+from barnardia.train.encoders.cross.checkpoint import load_inference_model
 from barnardia.train.encoders.cross.data import load_split
 from barnardia.train.features.jqara import read_groups
 
@@ -80,10 +80,8 @@ def main():
     bases, raw = {}, {}
     for arm, (base, checkpoint) in arms.items():
         print(f"Evaluating {arm}", flush=True)
-        model = AutoModelForSequenceClassification.from_pretrained(base, local_files_only=True).eval()
+        model = load_inference_model(base, checkpoint).eval()
         tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
-        if checkpoint:
-            restore(model, checkpoint)
         raw[arm] = {}
         for name, split in panels.items():
             metrics, scores, elapsed, p50, p95 = measure(model, tokenizer, split, training["max_length"])

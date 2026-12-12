@@ -4,9 +4,24 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from transformers import AutoModelForSequenceClassification
 
 
-def restore(model: Any, checkpoint: Path) -> None:
+def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
+    model, loading = AutoModelForSequenceClassification.from_pretrained(
+        path, local_files_only=True, output_loading_info=True
+    )
+    missing = set(loading["missing_keys"])
+    if checkpoint is not None:
+        missing -= restore(model, checkpoint)
+    if missing:
+        names = ", ".join(sorted(missing))
+        raise ValueError(f"cross-encoder snapshot is missing inference weights: {names}")
+
+    return model
+
+
+def restore(model: Any, checkpoint: Path) -> set[str]:
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     expected = {name for name, _ in model.named_parameters()}
     frozen = {
@@ -18,3 +33,4 @@ def restore(model: Any, checkpoint: Path) -> None:
     if set(state) != expected - frozen:
         raise ValueError("checkpoint does not match the cross-encoder parameters")
     model.load_state_dict(state, strict=False)
+    return set(state)

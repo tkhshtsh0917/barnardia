@@ -4,8 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
+from barnardia.train.encoders.cross.checkpoint import load_inference_model
 from barnardia.train.encoders.embedding.encoder import EncoderConfig, TransformerEncoder
 from barnardia.train.encoders.embedding.formats import head_recipe
 from barnardia.train.encoders.embedding.head import RankingHead
@@ -19,12 +20,7 @@ Scorer = Callable[[str, list[str]], Scores]
 
 def cross_scorer(path: Path, device: str, *, max_length: int = 256, checkpoint: Path | None = None) -> Scorer:
     tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
-    model = AutoModelForSequenceClassification.from_pretrained(path, local_files_only=True)
-
-    if checkpoint is not None:
-        from barnardia.train.encoders.cross.checkpoint import restore
-
-        restore(model, checkpoint)
+    model = load_inference_model(path, checkpoint)
 
     model.to(device).eval()
     max_length = min(max_length, tokenizer.model_max_length)
@@ -38,8 +34,8 @@ def cross_scorer(path: Path, device: str, *, max_length: int = 256, checkpoint: 
             position_limit -= padding_index + 1
         max_length = min(max_length, position_limit)
 
-    if max_length <= tokenizer.num_special_tokens_to_add(pair=True):
-        raise ValueError("cross-encoder context is too short for a query and document pair")
+    if max_length < tokenizer.num_special_tokens_to_add(pair=True) + 2:
+        raise ValueError("cross-encoder context must leave at least one token for query and document each")
 
     def run(query: str, texts: list[str]) -> Scores:
         return {"score": score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)}

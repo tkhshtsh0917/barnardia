@@ -5,11 +5,52 @@ import subprocess
 import sys
 from urllib.request import Request, urlopen
 
+import pytest
+import torch
 from test_installed_workflow import make_snapshot
 from test_serving import network_server
-from transformers import AutoConfig, AutoModelForSequenceClassification, RobertaConfig
+from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer, RobertaConfig
 
 from barnardia.rerank.scorers import cross_scorer
+
+
+def test_cross_encoder_rejects_missing_weights_unless_restored(tmp_path):
+    make_snapshot(tmp_path)
+    config = AutoConfig.from_pretrained(tmp_path, num_labels=1)
+    config.save_pretrained(tmp_path)
+    model = AutoModelForSequenceClassification.from_config(config)
+    checkpoint = tmp_path / "delta.pt"
+    embeddings = model.get_input_embeddings().weight
+    torch.save(
+        {name: param for name, param in model.named_parameters() if param is not embeddings}, checkpoint
+    )
+
+    with pytest.raises(ValueError, match="missing inference weights: classifier.bias, classifier.weight"):
+        cross_scorer(tmp_path, "cpu")
+
+    scorer = cross_scorer(tmp_path, "cpu", checkpoint=checkpoint)
+    assert scorer("query", ["a"])["score"].shape == (1,)
+
+    incomplete = tmp_path / "missing-embeddings"
+    incomplete.mkdir()
+    AutoTokenizer.from_pretrained(tmp_path).save_pretrained(incomplete)
+    state = model.state_dict()
+    del state["bert.embeddings.word_embeddings.weight"]
+    model.save_pretrained(incomplete, state_dict=state)
+    with pytest.raises(ValueError, match="missing inference weights: bert.embeddings.word_embeddings.weight"):
+        cross_scorer(incomplete, "cpu", checkpoint=checkpoint)
+
+
+def test_cross_encoder_requires_room_for_both_inputs(tmp_path):
+    make_snapshot(tmp_path)
+    config = AutoConfig.from_pretrained(tmp_path, num_labels=1)
+    AutoModelForSequenceClassification.from_config(config).save_pretrained(tmp_path)
+
+    with pytest.raises(ValueError, match="at least one token for query and document each"):
+        cross_scorer(tmp_path, "cpu", max_length=4)
+
+    scorer = cross_scorer(tmp_path, "cpu", max_length=5)
+    assert scorer("query", ["a"])["score"].shape == (1,)
 
 
 def test_cross_encoder_reserves_padding_positions(tmp_path):
