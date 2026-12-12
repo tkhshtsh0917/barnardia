@@ -151,11 +151,14 @@ Use a local single-logit cross-encoder snapshot with all inference weights,
 including the classification head. The teacher command validates the model
 before scoring. The batch size, thread count, and requested token limit
 must be positive. The effective token limit includes special tokens and
-leaves room for both the query and the document. The command saves all three
-splits to the output directory after scoring succeeds.
+leaves room for both the query and the document. The command stages all three
+splits and the metadata together, then moves the complete directory into place.
+If scoring or the final move fails, you can retry with the same output path.
 
 The cross-encoder scores each query and document pair from the saved manifest.
-Training checks query IDs and candidate order before using those scores.
+Training checks query IDs, candidate order, and score validity before creating
+the run directory. If validation fails, correct the teacher scores and retry
+with the same output path.
 Distilled heads add a KL term against per-window standardized teacher scores
 to the original supervised objective and cosine-prior regularizer. Only
 training teacher scores enter the loss. At inference, use the same `rerank`

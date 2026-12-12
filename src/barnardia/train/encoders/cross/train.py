@@ -44,7 +44,6 @@ def main():
     if len(set(args.objectives)) != len(args.objectives) or len(set(args.modes)) != len(args.modes):
         parser.error("objectives and modes must be distinct")
     torch.set_num_threads(args.threads)
-    args.output.mkdir(parents=True, exist_ok=False)
     metadata = json.loads((args.features / "metadata.json").read_text())
     groups = read_groups(metadata["sources"]["dev"])
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
@@ -57,6 +56,8 @@ def main():
         if "distilled" in args.modes
         else None
     )
+
+    args.output.mkdir(parents=True, exist_ok=False)
     report = {
         "base": str(args.model),
         "epochs": args.epochs,

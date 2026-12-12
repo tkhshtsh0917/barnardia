@@ -35,7 +35,6 @@ def run(args):
     manifest = json.loads((args.features / "metadata.json").read_text())
     recipe = feature_recipe(manifest)
     train, valid, test = (read_split(args.features, name) for name in ("train", "validation", "test"))
-    args.output.mkdir(parents=True, exist_ok=False)
     cosine = baseline(test, cosine=True)
     report = dict(
         counts=[len(split[-1]) for split in (train, valid, test)],
@@ -59,6 +58,8 @@ def run(args):
             teacher_metrics["test"]["ndcg10"], cosine["ndcg10"]
         )
         report["teacher_weight"] = args.teacher_weight
+
+    args.output.mkdir(parents=True, exist_ok=False)
     supervised = {}
     for mode, teacher in modes.items():
         for objective, contextual in RECIPES:

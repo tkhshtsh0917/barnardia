@@ -74,13 +74,14 @@ def main() -> None:
     model = model.to(args.device).eval()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=args.output.parent) as directory:
-        staging = Path(directory)
+    with TemporaryDirectory(prefix=".barnardia-teacher-", dir=args.output.parent) as directory:
+        staging = Path(directory) / "scores"
+        staging.mkdir()
         write_scores(args, model, tokenizer, max_length, staging)
 
-        args.output.mkdir()
-        for artifact in staging.iterdir():
-            artifact.replace(args.output / artifact.name)
+        if args.output.exists() or args.output.is_symlink():
+            raise SystemExit(f"output exists: {args.output}")
+        staging.rename(args.output)
 
 
 if __name__ == "__main__":
