@@ -147,6 +147,10 @@ python -m barnardia.train.encoders.cross.teacher --features ./matched \
 barnardia train --features ./matched --teacher ./teacher --output ./run-distilled
 ```
 
+Use a local single-logit cross-encoder snapshot with all inference weights,
+including the classification head. The teacher command validates the model
+before creating the output directory.
+
 The cross-encoder scores each query and document pair from the saved manifest.
 Training checks query IDs and candidate order before using those scores.
 Distilled heads add a KL term against per-window standardized teacher scores

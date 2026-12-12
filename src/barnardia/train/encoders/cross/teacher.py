@@ -6,15 +6,16 @@ import time
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
 from barnardia.rerank.cross_encoder import score
 from barnardia.train.features.jqara import read_groups
 
+from .checkpoint import load_inference_model
 from .data import inputs_for
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("features", "model", "output"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
@@ -23,13 +24,18 @@ def main():
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
+
     torch.set_num_threads(args.threads)
-    args.output.mkdir(parents=True, exist_ok=False)
     metadata = json.loads((args.features / "metadata.json").read_text())
     dev, test = (read_groups(metadata["sources"][split]) for split in ("dev", "test"))
-    model = AutoModelForSequenceClassification.from_pretrained(args.model, local_files_only=True)
+    try:
+        model = load_inference_model(args.model)
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
     model = model.to(args.device).eval()
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
+
+    args.output.mkdir(parents=True, exist_ok=False)
     timings = {}
     for name, groups in (("train", dev), ("validation", dev), ("test", test)):
         data = torch.load(args.features / f"{name}.pt", weights_only=True)
