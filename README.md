@@ -44,6 +44,9 @@ The demo preserves the input order, so the first candidate is returned.
 Run `uvx barnardia --help` to see the commands. To use Barnardia in your
 Python environment, run `python -m pip install barnardia`.
 
+Use a [local cross-encoder](https://tkhshtsh0917.github.io/barnardia/commands/#rank-with-a-local-cross-encoder)
+to score candidates on your machine, or connect to a model you already serve.
+
 ## Explore further
 
 [Read the quickstart](https://tkhshtsh0917.github.io/barnardia/#quickstart) · [PyPI](https://pypi.org/project/barnardia/)

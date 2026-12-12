@@ -2,6 +2,27 @@
 
 [Documentation home](index.md)
 
+## Try evidence selection
+
+The following example supplies relevance and similarity scores, so it runs
+with the default install and needs no model or API key.
+
+```sh
+uvx barnardia select <<'JSON'
+{
+  "method": "mmr",
+  "candidates": [["a", 0.9], ["b", 0.8], ["c", 0.7]],
+  "similarities": [[1, 0.9, 0.1], [0.9, 1, 0.2], [0.1, 0.2, 1]],
+  "k": 2,
+  "lambda": 0.5
+}
+JSON
+```
+
+It returns `{"ids":["a","c"]}`. Change `lambda` to `1` to rank by relevance
+alone and get `{"ids":["a","b"]}`. Candidate `b` has higher relevance than
+`c` but is similar to the already selected candidate `a`.
+
 ## MMR evidence-selection baseline
 
 The Rust core and Python binding include a deterministic fixed-size maximal

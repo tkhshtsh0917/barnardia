@@ -57,6 +57,9 @@ Run `uvx barnardia --help` to see the commands, or follow the
 To use Barnardia in your Python environment, run
 `python -m pip install barnardia` and follow the [Python guide](python.md).
 
+To see selection favor a less redundant candidate, try the
+[offline evidence example](evidence-selection.md#try-evidence-selection).
+
 The [PyPI release](https://pypi.org/project/barnardia/#files) provides CPython
 3.11–3.15 wheels for Apple Silicon macOS and Linux x86-64 and ARM64. A
 compatible wheel runs without a Rust toolchain. Building from source requires

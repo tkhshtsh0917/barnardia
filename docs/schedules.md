@@ -9,11 +9,13 @@ It creates round-robin preliminary windows and validates each complete permutati
 before constructing a final window. If ranking fails, it returns the retrieval-order
 prefix with an explicit incomplete status and per-item provenance.
 
-The initial command uses a deterministic fake ranker that preserves each window's
-input order. It is useful for checking scheduling without a model or network.
+The [quickstart](index.md#quickstart) runs a deterministic fake ranker that
+preserves each window's input order. For a multi-window example, download
+[`fake-request.json`](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/v0.1.0/examples/fake-request.json)
+and run the command from the directory containing the file.
 
 ```sh
-barnardia fake < examples/fake-request.json
+uvx barnardia fake < fake-request.json
 ```
 
 Input is a JSON object containing `candidates`, `window_size`, `quota`, and

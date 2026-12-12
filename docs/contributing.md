@@ -97,12 +97,14 @@ before updating the release build's supported expressions.
 
 ## Publish a release
 
-Use the `distribution release` workflow with the tag that matches the Python
-package version. Its default run builds and installs the Linux x86-64, Linux
-ARM64, and Apple Silicon wheels and rebuilds the sdist. It checks distribution
+Use the `distribution release` workflow on `main` with `publish=false` to
+verify a release candidate before tagging. Its default run builds and installs
+the Linux x86-64, Linux ARM64, and Apple Silicon wheels and rebuilds the sdist. It checks distribution
 metadata and produces the verified packages and a checksum manifest. The
-`publish` input sends the verified distributions to PyPI using the
-`pypi` environment and Trusted Publishing.
+`publish=true` run requires the tag that matches the Python package version
+and that tag's deployment permission in the GitHub `pypi` environment. It sends
+the verified distributions to PyPI using Trusted Publishing. Attach the
+distributions and checksums from that same run to the GitHub Release.
 
 ## Build the documentation
 

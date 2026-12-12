@@ -24,6 +24,7 @@ jobs:
         env:
           RELEASE_REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           python3 - <<'PY'
           import os
@@ -32,8 +33,11 @@ jobs:
 
           version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
           expected = f"refs/tags/v{version}"
-          if os.environ["RELEASE_REF"] != expected or os.environ["REPOSITORY"] != "tkhshtsh0917/barnardia":
-              raise SystemExit(f"Run releases from {expected} in tkhshtsh0917/barnardia")
+          allowed_refs = {expected}
+          if os.environ["PUBLISH"] == "false":
+              allowed_refs.add("refs/heads/main")
+          if os.environ["RELEASE_REF"] not in allowed_refs or os.environ["REPOSITORY"] != "tkhshtsh0917/barnardia":
+              raise SystemExit(f"Use one of {sorted(allowed_refs)} in tkhshtsh0917/barnardia")
           PY
 
   wheels:

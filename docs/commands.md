@@ -51,6 +51,35 @@ also supports parallel preliminary windows, provider budgets, and replay.
 Provider budgets apply to HTTP requests. The local example contains the
 fields accepted by the in-memory scheduler.
 
+## Rank with a local cross-encoder
+
+Starting with Barnardia 0.2.0, supply a local Transformers
+sequence-classification snapshot that returns one
+logit per query–document pair. The model runs on CPU by default. Pass
+`--device mps` or `--device cuda` for a supported accelerator.
+
+```sh
+uvx --from 'barnardia[training]' barnardia rerank --cross-encoder ./xsmall \
+  --query 'Which fruit is citrus?' \
+  --candidate 'An orange is a citrus fruit.' --candidate 'An apple is a pome.' --top-k 1
+```
+
+For two-stage ranking, pass both `--final-model ./310m` and `--shortlist 32`.
+The first model scores every candidate and the second rescores the shortlist.
+The remaining candidates follow in first-stage order. Ties retain the original
+input order at each stage. When the entire pool fits the shortlist, only the
+final model scores it.
+
+With `--input` or stdin, pass `query`, `candidates` with unique string IDs and
+text, and optionally `top_k`. The result reports `Direct` provenance for each
+returned ID. This backend scores up to 1,000 candidates per request and uses
+the full pool directly. Schedule fields apply to the window-based backends.
+
+Pass the same model options to `barnardia serve` to load the snapshots at
+startup, or to `barnardia bench --kind local` to benchmark end-to-end ranking
+on a judged panel. For direct cross-encoder benchmarks, up to five queries
+warm up the model before timing begins.
+
 ## Serve a backend
 
 ```sh
