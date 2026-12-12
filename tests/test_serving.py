@@ -198,10 +198,17 @@ def test_mcp_stdio(endpoint_options):
         )
         async with stdio_client(params) as streams, ClientSession(*streams) as session:
             await session.initialize()
-            assert "rerank" in [tool.name for tool in (await session.list_tools()).tools]
+            (tool,) = (await session.list_tools()).tools
+            assert tool.name == "rerank"
+            schema = tool.inputSchema
+            assert schema["additionalProperties"] is False
+            assert "top_k" not in schema["required"]
+            assert schema["properties"]["top_k"] == {"title": "Top K", "type": "integer"}
             result = await session.call_tool("rerank", REQUEST)
             assert not result.isError
             assert result.structuredContent["ids"] == ["b", "a"]
+            omitted = await session.call_tool("rerank", {k: v for k, v in REQUEST.items() if k != "top_k"})
+            assert omitted.structuredContent == result.structuredContent
             invalid = await session.call_tool("rerank", {**REQUEST, "candidates": [{"id": 1, "text": "A"}]})
             assert invalid.isError
             for invalid_field in (

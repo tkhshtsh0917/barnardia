@@ -5,7 +5,8 @@ import asyncio
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, TypeAdapter, with_config
+from typing_extensions import NotRequired, TypedDict
 
 
 class CandidateInput(BaseModel):
@@ -24,12 +25,14 @@ class RankingResult(BaseModel):
     reason: str | None
 
 
-class RankingRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+@with_config(ConfigDict(extra="forbid"))
+class RankingRequest(TypedDict):
     query: StrictStr
     candidates: list[CandidateInput]
-    top_k: StrictInt | None = None
+    top_k: NotRequired[StrictInt]
+
+
+RANKING_REQUEST = TypeAdapter(RankingRequest)
 
 
 def serve(service, host, port):
@@ -41,7 +44,7 @@ def serve(service, host, port):
             Tool(
                 name="rerank",
                 description="Rank candidate documents with id and text fields for this query.",
-                inputSchema=RankingRequest.model_json_schema(),
+                inputSchema=RANKING_REQUEST.json_schema(),
                 outputSchema=RankingResult.model_json_schema(),
             )
         ]
@@ -50,7 +53,7 @@ def serve(service, host, port):
     async def call_tool(name, arguments):
         if name != "rerank":
             raise ValueError("unknown tool")
-        request = RankingRequest.model_validate(arguments).model_dump(exclude_unset=True)
+        request = RANKING_REQUEST.dump_python(RANKING_REQUEST.validate_python(arguments))
         result = await asyncio.to_thread(service, request)
         return RankingResult.model_validate(result).model_dump()
 
