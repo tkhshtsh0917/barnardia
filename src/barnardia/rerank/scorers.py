@@ -27,8 +27,19 @@ def cross_scorer(path: Path, device: str, *, max_length: int = 256, checkpoint: 
         restore(model, checkpoint)
 
     model.to(device).eval()
-    limits = (tokenizer.model_max_length, getattr(model.config, "max_position_embeddings", None))
-    max_length = min([max_length, *(limit for limit in limits if type(limit) is int and limit > 0)])
+    max_length = min(max_length, tokenizer.model_max_length)
+    position_limit = getattr(model.config, "max_position_embeddings", None)
+    if type(position_limit) is int and position_limit > 0:
+        embeddings = getattr(model.base_model, "embeddings", None)
+        positions = getattr(embeddings, "position_embeddings", None)
+        padding_index = getattr(positions, "padding_idx", None)
+        if padding_index is not None:
+            # RoBERTa-style absolute positions start after the padding index.
+            position_limit -= padding_index + 1
+        max_length = min(max_length, position_limit)
+
+    if max_length <= tokenizer.num_special_tokens_to_add(pair=True):
+        raise ValueError("cross-encoder context is too short for a query and document pair")
 
     def run(query: str, texts: list[str]) -> Scores:
         return {"score": score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)}

@@ -7,7 +7,27 @@ from urllib.request import Request, urlopen
 
 from test_installed_workflow import make_snapshot
 from test_serving import network_server
-from transformers import AutoConfig, AutoModelForSequenceClassification
+from transformers import AutoConfig, AutoModelForSequenceClassification, RobertaConfig
+
+from barnardia.rerank.scorers import cross_scorer
+
+
+def test_cross_encoder_reserves_padding_positions(tmp_path):
+    make_snapshot(tmp_path)
+    config = RobertaConfig(
+        vocab_size=11,
+        hidden_size=16,
+        intermediate_size=24,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        max_position_embeddings=33,
+        pad_token_id=0,
+        num_labels=1,
+    )
+    AutoModelForSequenceClassification.from_config(config).save_pretrained(tmp_path)
+
+    result = cross_scorer(tmp_path, "cpu")("query", ["b " * 50])
+    assert result["score"].shape == (1,)
 
 
 def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
