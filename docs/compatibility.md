@@ -9,6 +9,7 @@
 | HTTP providers | The runtime renders requests for the configured provider profile. Permutation and first-token modes require different provider capabilities. Fix the endpoint, model revision, request profile, and schedule for comparable runs. |
 | Replay | Keep the original input, schedule options, and ordered calls. Observation replay uses recorded windows and decisions. Verified replay also checks the rendered request fingerprint. Preserve the original Barnardia version for verification if rendering or fingerprint generation changes. |
 | Benchmark reports | Keep the original ordered candidate panel. Barnardia 0.3 accepts the full-score and scheduled top-k reports from 0.2. Reported model fingerprints and resource counts may be absent on older reports. |
+| Cross-encoder training | Barnardia 0.4 accepts legacy matched windows and judged JSONL panels. The export command can use a training report to verify the base snapshot and preserve the effective input length. Earlier explicit model-and-checkpoint export remains available. |
 | Training | [Training API and artifact compatibility](#training-api-and-artifact-compatibility) covers embedding recipes, feature bundles, and ranking heads. |
 
 The runtime can rerank through any endpoint that implements a supported request
