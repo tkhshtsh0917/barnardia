@@ -195,6 +195,10 @@ The additional test panel uses `./features/test.pt` from the first JQaRA
 recipe. The matched recipe excludes those queries. Its candidate widths
 can differ from the matched panel, so report the panels separately.
 Omit `--teacher-model` to evaluate without a teacher baseline.
+Training caps `--max-length` at the tokenizer and model limits and records
+the requested and effective lengths in `training.json`. The comparison
+starts from the recorded effective length and applies each model's own cap.
+See `effective_max_lengths` in `evaluation.json` for the limit used by each arm.
 The benchmark times one whole query at a time,
 including tokenization, model forward and sorting, after warm-up.
 The raw score file preserves the order of each panel's manifest.

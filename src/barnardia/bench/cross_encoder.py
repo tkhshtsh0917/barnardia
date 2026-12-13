@@ -10,6 +10,7 @@ import torch
 from transformers import AutoTokenizer
 
 from barnardia.bench.metrics import means, paired_interval, query_metrics
+from barnardia.rerank.cross_encoder import pair_token_limit
 from barnardia.train.encoders.cross.checkpoint import load_inference_model
 from barnardia.train.encoders.cross.data import load_split
 from barnardia.train.features.jqara import read_groups
@@ -77,14 +78,17 @@ def main():
     if args.teacher_model is not None:
         arms["teacher_310m"] = (args.teacher_model, None)
     report = {name: {} for name in panels}
+    max_lengths = {}
     bases, raw = {}, {}
     for arm, (base, checkpoint) in arms.items():
         print(f"Evaluating {arm}", flush=True)
         model = load_inference_model(base, checkpoint).eval()
         tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
+        max_length = pair_token_limit(model, tokenizer, training["max_length"])
+        max_lengths[arm] = max_length
         raw[arm] = {}
         for name, split in panels.items():
-            metrics, scores, elapsed, p50, p95 = measure(model, tokenizer, split, training["max_length"])
+            metrics, scores, elapsed, p50, p95 = measure(model, tokenizer, split, max_length)
             if arm == "tiny_base":
                 bases[name] = metrics
             record = {"queries": len(scores), **means(metrics), "p50_ms": p50, "p95_ms": p95}
@@ -105,7 +109,12 @@ def main():
     torch.save(raw, args.output / "per-query.pt")
     (args.output / "evaluation.json").write_text(
         json.dumps(
-            {"threads": args.threads, "max_length": training["max_length"], "panels": report},
+            {
+                "threads": args.threads,
+                "max_length": training["max_length"],
+                "effective_max_lengths": max_lengths,
+                "panels": report,
+            },
             indent=2,
         )
         + "\n"

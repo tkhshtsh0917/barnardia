@@ -14,6 +14,8 @@ from barnardia.train.encoders.cross.fit import forward, objective_loss, pair_bat
 
 
 class Classifier(nn.Module):
+    config = SimpleNamespace()
+
     def __init__(self):
         super().__init__()
         self.embeddings = nn.Embedding(3, 1)
@@ -27,6 +29,11 @@ class Classifier(nn.Module):
 
 
 class Tokenizer:
+    model_max_length = 16
+
+    def num_special_tokens_to_add(self, *, pair: bool) -> int:
+        return 3 if pair else 2
+
     def __call__(self, queries, docs, **options):
         rows = [[int(doc)] for doc in docs]
         return {"input_ids": torch.tensor(rows) if options.get("return_tensors") == "pt" else rows}

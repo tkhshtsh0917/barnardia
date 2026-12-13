@@ -5,8 +5,9 @@ import json
 from pathlib import Path
 
 import torch
-from transformers import AutoTokenizer
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from barnardia.rerank.cross_encoder import pair_token_limit
 from barnardia.train.distillation import read_teacher, teacher_distribution
 from barnardia.train.features.jqara import read_groups
 
@@ -47,21 +48,30 @@ def main():
     metadata = json.loads((args.features / "metadata.json").read_text())
     groups = read_groups(metadata["sources"]["dev"])
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
-    splits = []
-    for name in ("train", "validation"):
-        split = load_split(args.features, name, groups)
-        splits.append((pair_batches(split, tokenizer, args.max_length), split[2]))
     teacher = (
         teacher_distribution(read_teacher(args.features, args.teacher, "train"))
         if "distilled" in args.modes
         else None
     )
 
+    model = AutoModelForSequenceClassification.from_pretrained(args.model, local_files_only=True)
+    try:
+        max_length = pair_token_limit(model, tokenizer, args.max_length)
+    except ValueError as error:
+        parser.error(str(error))
+    del model
+
+    splits = []
+    for name in ("train", "validation"):
+        split = load_split(args.features, name, groups)
+        splits.append((pair_batches(split, tokenizer, max_length), split[2]))
+
     args.output.mkdir(parents=True, exist_ok=False)
     report = {
         "base": str(args.model),
         "epochs": args.epochs,
-        "max_length": args.max_length,
+        "max_length": max_length,
+        "requested_max_length": args.max_length,
         "lr": args.lr,
         "teacher_weight": args.teacher_weight,
         "batch_queries": args.batch_queries,
