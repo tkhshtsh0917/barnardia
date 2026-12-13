@@ -24,6 +24,12 @@ def read_teacher(features: Path, directory: Path, name: str) -> torch.Tensor:
 
 
 def teacher_distribution(scores: torch.Tensor) -> torch.Tensor:
-    centered = scores - scores.mean(dim=1, keepdim=True)
-    scaled = centered / scores.std(dim=1, keepdim=True, unbiased=False).clamp_min(1e-4)
-    return softmax(scaled, dim=1)
+    """Build frozen targets without overflowing on finite float32 logits."""
+    logits = scores.detach().to(torch.float64)
+    spread, mean = torch.std_mean(logits, dim=1, unbiased=False, keepdim=True)
+    standardized = (logits - mean) / spread.clamp_min(1e-4)
+    targets = softmax(standardized, dim=1).to(dtype=scores.dtype)
+    if not torch.isfinite(targets).all():
+        raise ValueError("teacher scores produced non-finite distillation targets")
+
+    return targets

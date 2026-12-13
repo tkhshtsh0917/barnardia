@@ -159,7 +159,7 @@ The cross-encoder scores each query and document pair from the saved manifest.
 Training checks query IDs, candidate order, and score validity before creating
 the run directory. If validation fails, correct the teacher scores and retry
 with the same output path.
-Distilled heads add a KL term against per-window standardized teacher scores
+Distilled heads add a KL term against fixed, per-window standardized teacher scores
 to the original supervised objective and cosine-prior regularizer. Only
 training teacher scores enter the loss. At inference, use the same `rerank`
 command with a `distilled-*.pt` checkpoint and the frozen embedding encoder.

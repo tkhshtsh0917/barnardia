@@ -69,3 +69,16 @@ def test_teacher_distribution_ignores_query_scale_and_shift():
     logits = torch.tensor([[2.0, 8.0, 11.0]])
     torch.testing.assert_close(teacher_distribution(logits), teacher_distribution(3 * logits + 9))
     torch.testing.assert_close(teacher_distribution(torch.zeros_like(logits)), torch.full_like(logits, 1 / 3))
+
+
+def test_teacher_distribution_preserves_large_finite_rows() -> None:
+    logits = torch.tensor([[2e38, 2e38, 2e38], [-3e38, 0.0, 3e38]])
+    expected = teacher_distribution(torch.tensor([[0.0, 0.0, 0.0], [-1.0, 0.0, 1.0]]))
+
+    torch.testing.assert_close(teacher_distribution(logits), expected)
+
+
+def test_teacher_distribution_is_a_frozen_target() -> None:
+    logits = torch.tensor([[0.0, 0.6, 0.9]], requires_grad=True)
+
+    assert not teacher_distribution(logits).requires_grad
