@@ -172,6 +172,15 @@ def test_rejects_embedding_as_first_stage(comparison, tmp_path) -> None:
         run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
 
 
+@pytest.mark.parametrize("invalid", ["unknown", True, "z" * 64, ""])
+def test_rejects_matching_invalid_snapshot_hashes(invalid, comparison, tmp_path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    baseline["model_sha256"] = candidate["model_sha256"] = invalid
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
+    assert "64-digit hexadecimal" in capsys.readouterr().err
+
+
 def test_rejects_cutoff_past_legacy_failure_depth(comparison, tmp_path, capsys) -> None:
     panel, _, _ = comparison
     row = json.loads(panel.read_text())

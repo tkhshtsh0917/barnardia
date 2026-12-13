@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -101,7 +102,7 @@ def first_stage_source(
         raise ValueError("first-stage report must contain standalone cross-encoder scores")
 
     model = report.get("cross_encoder", report.get("model_id"))
-    before, after = first.get("model_sha256"), report.get("model_sha256")
+    before, after = snapshot_hash(first), snapshot_hash(report)
     same_model = before == after if before and after else first.get("model_id") == model and bool(model)
     if not same_model or first.get("device") != report.get("device") or not first.get("device"):
         raise ValueError("first-stage model or device differs from the cascade")
@@ -109,6 +110,15 @@ def first_stage_source(
         "report_sha256": digest,
         "model_match": "snapshot_sha256" if before and after else "name_and_device",
     }
+
+
+def snapshot_hash(report: dict) -> str | None:
+    digest = report.get("model_sha256")
+    if digest is None:
+        return None
+    if not isinstance(digest, str) or re.fullmatch(r"[a-fA-F0-9]{64}", digest) is None:
+        raise ValueError("model_sha256 must be a 64-digit hexadecimal fingerprint")
+    return digest.lower()
 
 
 def usage_totals(rows: list[dict]) -> dict[str, int]:
