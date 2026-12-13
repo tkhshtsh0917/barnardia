@@ -32,14 +32,16 @@ def make_snapshot(path: Path) -> None:
         model.save_pretrained(path)
 
 
-def make_panels(root: Path) -> dict[str, Path]:
+def make_panels(root: Path, train_width: int = 4) -> dict[str, Path]:
     panels = {}
     for split, queries in (("train", ("a", "b")), ("validation", ("c",)), ("test", ("d",))):
+        words = ("a", "b", "c", "d")
+        if split == "train":
+            words = words[:train_width]
         rows = []
         for query in queries:
             candidates = [
-                {"id": str(i), "text": word, "gain": int(word == query)}
-                for i, word in enumerate(("a", "b", "c", "d"))
+                {"id": str(i), "text": word, "gain": int(word == query)} for i, word in enumerate(words)
             ]
             rows.append(json.dumps({"id": query, "query": query, "candidates": candidates}))
 
@@ -49,7 +51,8 @@ def make_panels(root: Path) -> dict[str, Path]:
     return panels
 
 
-def test_prepare_train_benchmark_and_rank_offline(tmp_path, subtests) -> None:
+@pytest.mark.parametrize(("train_width", "set_size"), [(3, 2), (4, 3)])
+def test_prepare_train_benchmark_and_rank_offline(tmp_path, subtests, train_width, set_size) -> None:
     root = tmp_path
 
     def cli(module: str, *args: str | Path, stdin: str | None = None) -> str:
@@ -70,7 +73,7 @@ def test_prepare_train_benchmark_and_rank_offline(tmp_path, subtests) -> None:
 
     snapshot = root / "encoder"
     make_snapshot(snapshot)
-    panels = make_panels(root)
+    panels = make_panels(root, train_width)
 
     config = root / "encoder.json"
     config.write_text(
@@ -105,6 +108,7 @@ def test_prepare_train_benchmark_and_rank_offline(tmp_path, subtests) -> None:
     heads = root / "heads"
     cli("train", "--features", features, "--output", heads, "--epochs", "1", "--seeds", "42")
     metrics = json.loads((heads / "metrics.json").read_text())
+    assert metrics["set_size"] == set_size
     assert {run["name"] for run in metrics["runs"]} == {
         "listwise-attention-42",
         "listwise-independent-42",

@@ -5,8 +5,9 @@
 Train a residual ranking head on frozen embeddings from a local Transformers model. The same cosine
 prior, dataset, and training budget are shared by independent and
 candidate-attention heads. Choose either gain-normalized listwise cross entropy
-or the negative log probability of the optimal unordered three-document sets.
-The setwise objective marginalizes ties at the selection boundary.
+or the negative log probability of optimal unordered sets. The setwise
+objective marginalizes ties at the selection boundary and selects two
+documents from a three-candidate training window or three from a wider window.
 
 ## Train with a local embedding model
 

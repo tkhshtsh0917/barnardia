@@ -11,6 +11,7 @@ from torch import nn
 from barnardia.bench import cross_encoder as cross_eval
 from barnardia.train.encoders.cross.checkpoint import restore
 from barnardia.train.encoders.cross.fit import forward, objective_loss, pair_batches
+from barnardia.train.objectives import default_set_size
 
 
 class Classifier(nn.Module):
@@ -61,6 +62,16 @@ def test_distillation_adds_querywise_kl():
             scores.log_softmax(dim=1), teacher, reduction="batchmean"
         )
         torch.testing.assert_close(distilled, expected)
+
+
+def test_default_set_size_keeps_supervised_gradient_with_three_candidates():
+    scores = torch.tensor([[0.0, 1.0, 2.0]], requires_grad=True)
+    labels = torch.tensor([[0.0, 1.0, 0.0]])
+    loss = objective_loss(scores, labels, "setwise", set_size=default_set_size(scores.shape[1]))
+    (gradient,) = torch.autograd.grad(loss, scores)
+
+    assert loss.item() > 0
+    assert gradient[0, 1].item() < 0
 
 
 def test_restore_preserves_frozen_embeddings_and_rejects_incomplete_checkpoints():

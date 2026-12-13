@@ -11,6 +11,7 @@ from barnardia.rerank.cross_encoder import pair_token_limit
 from barnardia.train.distillation import read_teacher, teacher_distribution
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 from barnardia.train.features.jqara import read_groups
+from barnardia.train.objectives import default_set_size
 
 from .checkpoint import load_training_model
 from .data import judged_panels, load_split
@@ -71,7 +72,7 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     raw_splits, panels = load_inputs(args)
     width = raw_splits[0][2].shape[1]
     if args.set_size is None:
-        args.set_size = min(3, width - 1)
+        args.set_size = default_set_size(width)
     if "setwise" in args.objectives and args.set_size >= width:
         parser.error("--set-size must be smaller than the training window width")
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)

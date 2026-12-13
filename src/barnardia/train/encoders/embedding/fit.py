@@ -8,8 +8,6 @@ from barnardia.train.objectives import listwise_loss, setwise_loss
 
 from .head import RankingHead
 
-SET_SIZE = 3
-
 
 def baseline(split, cosine):
     queries, docs, labels = split
@@ -23,7 +21,7 @@ def predict(model, split, weight):
     return torch.cat([model(q, d, weight) for q, d in zip(queries.split(32), docs.split(32), strict=True)])
 
 
-def fit(train, valid, objective, contextual, args, seed, teacher=None):
+def fit(train, valid, objective, contextual, args, seed, teacher=None, *, set_size):
     torch.manual_seed(seed)
     model = RankingHead(train[0].shape[-1], contextual=contextual)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
@@ -36,7 +34,7 @@ def fit(train, valid, objective, contextual, args, seed, teacher=None):
             loss = (
                 listwise_loss(scores, labels)
                 if objective == "listwise"
-                else setwise_loss(scores, labels, SET_SIZE)
+                else setwise_loss(scores, labels, set_size)
             )
             prior = 20 * torch.einsum("bd,bnd->bn", q, docs)
             log_distribution = log_softmax(scores, dim=1)

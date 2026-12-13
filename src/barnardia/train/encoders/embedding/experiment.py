@@ -9,8 +9,9 @@ import torch
 from barnardia.bench.metrics import means, paired_interval, query_metrics
 from barnardia.train.distillation import read_teacher, teacher_distribution
 from barnardia.train.encoders.embedding.formats import HEAD_FORMAT_VERSION, feature_recipe
+from barnardia.train.objectives import default_set_size
 
-from .fit import SET_SIZE, baseline, fit, predict
+from .fit import baseline, fit, predict
 
 RECIPES = (("listwise", False), ("listwise", True), ("setwise", False), ("setwise", True))
 
@@ -18,7 +19,7 @@ RECIPES = (("listwise", False), ("listwise", True), ("setwise", False), ("setwis
 def read_split(root, name):
     data = torch.load(root / f"{name}.pt", map_location="cpu", weights_only=True)
     queries, docs, labels = (data[key].float() for key in ("query", "docs", "labels"))
-    if docs.ndim != 3 or docs.shape[1] < SET_SIZE or queries.shape != docs.shape[::2]:
+    if docs.ndim != 3 or docs.shape[1] < 3 or queries.shape != docs.shape[::2]:
         raise ValueError(f"invalid encoder tensor shapes in {name}")
     if labels.shape != docs.shape[:2] or not ((labels == 0) | (labels == 1)).all():
         raise ValueError(f"{name} requires complete binary judgments")
@@ -35,6 +36,7 @@ def run(args):
     manifest = json.loads((args.features / "metadata.json").read_text())
     recipe = feature_recipe(manifest)
     train, valid, test = (read_split(args.features, name) for name in ("train", "validation", "test"))
+    set_size = default_set_size(train[2].shape[1])
     cosine = baseline(test, cosine=True)
     report = dict(
         counts=[len(split[-1]) for split in (train, valid, test)],
@@ -44,6 +46,7 @@ def run(args):
         seeds=args.seeds,
         epochs=args.epochs,
         lr=args.lr,
+        set_size=set_size,
         runs=[],
     )
     modes = {"supervised": None}
@@ -64,7 +67,7 @@ def run(args):
     for mode, teacher in modes.items():
         for objective, contextual in RECIPES:
             for seed in args.seeds:
-                model, best = fit(train, valid, objective, contextual, args, seed, teacher)
+                model, best = fit(train, valid, objective, contextual, args, seed, teacher, set_size=set_size)
                 scores = predict(model, test, best["residual_weight"])
                 metrics = query_metrics(scores, test[2])
                 name = f"{objective}-{'attention' if contextual else 'independent'}-{seed}"

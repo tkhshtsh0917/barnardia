@@ -4,6 +4,11 @@ import torch
 from torch.nn import functional as F
 
 
+def default_set_size(width: int) -> int:
+    """Leave at least one candidate outside the set so supervision can rank alternatives."""
+    return min(3, width - 1)
+
+
 def listwise_loss(scores, labels):
     """Cross entropy against normalized linear gains within each query."""
     gains = labels / labels.sum(dim=1, keepdim=True)
