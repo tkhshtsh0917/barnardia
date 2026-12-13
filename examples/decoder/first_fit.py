@@ -18,7 +18,7 @@ import mlx.nn as nn
 from first_objectives import listwise, setwise
 from first_panel import EncodedWindow, ndcg, order, windows
 from mlx.optimizers import Adam, clip_grad_norm
-from qwen35_first import LORA_CONFIG, FirstScorer, fingerprint
+from qwen35_first import ADAPTER_RECIPE, FirstScorer, fingerprint
 
 from barnardia.train.encoders.cross.output import publish_directory
 
@@ -133,9 +133,7 @@ def train(args: argparse.Namespace) -> None:
         "base_sha256": fingerprint(args.model),
         "train_sha256": sha256(args.train_panel.read_bytes()).hexdigest(),
         "validation_sha256": sha256(args.validation_panel.read_bytes()).hexdigest(),
-        "num_layers": 1,
-        "fine_tune_type": "lora",
-        "lora_parameters": LORA_CONFIG,
+        **ADAPTER_RECIPE,
         "seed": args.seed,
         "max_tokens": args.max_tokens,
         "learning_rate": args.learning_rate,

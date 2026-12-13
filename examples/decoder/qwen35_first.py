@@ -19,6 +19,7 @@ INSTRUCTION = (
     "最も役立つ資料の英字IDを1文字で答えてください。"
 )
 LORA_CONFIG = {"rank": 8, "scale": 16.0, "dropout": 0.0, "keys": ["self_attn.q_proj", "self_attn.v_proj"]}
+ADAPTER_RECIPE = {"num_layers": 1, "fine_tune_type": "lora", "lora_parameters": LORA_CONFIG}
 
 
 def fingerprint(path: Path) -> str:
@@ -81,7 +82,7 @@ class FirstScorer:
 
     def add_adapter(self) -> None:
         """Attach LoRA to the final block's query and value projections."""
-        linear_to_lora_layers(self.model, 1, LORA_CONFIG)
+        linear_to_lora_layers(self.model, ADAPTER_RECIPE["num_layers"], LORA_CONFIG)
 
     def adapter_weights(self) -> dict[str, mx.array]:
         """Return only the trainable LoRA tensors under their full model names."""
@@ -90,15 +91,29 @@ class FirstScorer:
     def restore_adapter(self, checkpoint: Path, expected_base: str) -> None:
         """Validate the snapshot and the complete set of adapter tensors."""
         configuration = json.loads((checkpoint / "adapter_config.json").read_text())
-        if configuration["base_sha256"] != expected_base or configuration["lora_parameters"] != LORA_CONFIG:
+        if (
+            not isinstance(configuration, dict)
+            or configuration.get("base_sha256") != expected_base
+            or type(configuration.get("num_layers")) is not int
+            or any(configuration.get(key) != value for key, value in ADAPTER_RECIPE.items())
+        ):
             raise ValueError("adapter configuration does not match this base model and recipe")
-        self.add_adapter()
+
         expected = self.adapter_weights()
+        if not expected:
+            self.add_adapter()
+            expected = self.adapter_weights()
         weights = mx.load(str(checkpoint / "adapters.safetensors"))
         if set(weights) != set(expected) or any(
             weights[key].shape != expected[key].shape for key in expected
         ):
             raise ValueError("adapter tensors do not match the expected LoRA parameters")
+        for key, value in weights.items():
+            if value.dtype != expected[key].dtype or not mx.isfinite(value).all().item():
+                raise ValueError(
+                    f"adapter tensor {key!r} must have dtype {expected[key].dtype} and finite values"
+                )
+
         self.model.load_weights(list(weights.items()), strict=False)
 
     def prefix(self, tokens: mx.array) -> mx.array:

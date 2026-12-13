@@ -1,7 +1,9 @@
-"""Exercise the candidate labels and losses used by the optional MLX recipe."""
+"""Exercise the candidate labels, losses and adapters used by the optional MLX recipe."""
 
+import json
 from importlib import import_module
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -51,3 +53,40 @@ def test_recipe_rejects_missing_local_model_before_loading(recipe, monkeypatch, 
     monkeypatch.setattr(decoder, "load", unexpected_load)
     with pytest.raises(ValueError, match="local Qwen3.5 directory"):
         decoder.FirstScorer(tmp_path / "unavailable")
+
+
+@pytest.mark.parametrize(
+    ("configuration", "values", "dtype", "error"),
+    [
+        ({"num_layers": 2}, [[1.0]], "float32", "adapter configuration"),
+        ({"num_layers": True}, [[1.0]], "float32", "adapter configuration"),
+        ({"fine_tune_type": "dora"}, [[1.0]], "float32", "adapter configuration"),
+        ({}, [[1]], "int32", "finite values"),
+        ({}, [[float("nan")]], "float32", "finite values"),
+        ({}, [[float("inf")]], "float32", "finite values"),
+    ],
+)
+def test_restore_rejects_invalid_adapters_and_can_retry(
+    recipe, tmp_path, configuration, values, dtype, error
+):
+    mx, _, decoder = recipe
+    scorer = decoder.FirstScorer.__new__(decoder.FirstScorer)
+    scorer.model = Mock()
+    scorer.adapter_weights = Mock(return_value={"lora_a": mx.array([[0.0]], dtype=mx.float32)})
+    config_path = tmp_path / "adapter_config.json"
+    weight_path = tmp_path / "adapters.safetensors"
+    valid_config = dict(decoder.ADAPTER_RECIPE, base_sha256="base")
+    config_path.write_text(json.dumps(valid_config | configuration))
+    mx.save_safetensors(str(weight_path), {"lora_a": mx.array(values, dtype=getattr(mx, dtype))})
+
+    with pytest.raises(ValueError, match=error):
+        scorer.restore_adapter(tmp_path, "base")
+    scorer.model.load_weights.assert_not_called()
+
+    config_path.write_text(json.dumps(valid_config))
+    mx.save_safetensors(str(weight_path), {"lora_a": mx.array([[1.25]], dtype=mx.float32)})
+    scorer.restore_adapter(tmp_path, "base")
+    scorer.model.load_weights.assert_called_once()
+    [(key, tensor)] = scorer.model.load_weights.call_args.args[0]
+    assert key == "lora_a"
+    assert tensor.tolist() == [[1.25]]
