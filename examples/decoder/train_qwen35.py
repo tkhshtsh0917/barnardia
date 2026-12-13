@@ -5,8 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TextIO
 
 import mlx.core as mx
 from first_fit import train
@@ -60,6 +64,19 @@ def benchmark(args: argparse.Namespace, model_sha: str, rows: list[dict]) -> dic
     )
 
 
+@contextmanager
+def score_output(path: Path) -> Iterator[TextIO]:
+    """Publish a completed file without replacing another writer's output."""
+    if path.exists() or path.is_symlink():
+        raise FileExistsError(path)
+
+    with TemporaryDirectory(dir=path.parent, prefix=".barnardia-score-") as directory:
+        staged = Path(directory) / "scores"
+        with staged.open("x", encoding="utf-8") as output:
+            yield output
+        path.hardlink_to(staged)
+
+
 def score(args: argparse.Namespace) -> None:
     """Score whole windows and write observations or a comparable benchmark."""
     scorer = FirstScorer(args.model)
@@ -70,7 +87,7 @@ def score(args: argparse.Namespace) -> None:
     warmup = windows(args.warmup_panel, scorer, args.max_tokens, take=3) if args.warmup_panel else data[:3]
     for row in warmup:
         mx.eval(scorer.logits(scorer.prefix(row.tokens), row.ids))
-    with args.output.open("x") as output:
+    with score_output(args.output) as output:
         if args.format == "benchmark":
             json.dump(
                 benchmark(args, model_sha, [score_window(scorer, row) for row in data]),

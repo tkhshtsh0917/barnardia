@@ -120,3 +120,65 @@ def test_training_skips_only_validation_questions_without_pool_positives(
     [eligible] = train_arm.call_args.args[4]
     assert eligible.id == "missed"
     assert fit.ndcg([0, 1, 2], eligible) == 0.0
+
+
+@pytest.mark.parametrize("format", ["jsonl", "benchmark"])
+def test_failed_scoring_leaves_destination_available_for_retry(
+    decoder_command, monkeypatch, tmp_path, format
+):
+    command, _ = decoder_command
+    panel = write_panel(
+        tmp_path / "panel.jsonl",
+        question("q1", "first query", [1, 0, 0]),
+        question("q2", "second query", [1, 0, 0]),
+    )
+    output = tmp_path / "scores"
+    args = SimpleNamespace(
+        model=tmp_path / "model",
+        panel=panel,
+        adapter=None,
+        max_tokens=64,
+        warmup_panel=None,
+        format=format,
+        output=output,
+    )
+    original = command.score_window
+
+    def fail_on_second_window(scorer, row):
+        if row.id == "q2":
+            raise RuntimeError("forward failed")
+        return original(scorer, row)
+
+    with monkeypatch.context() as temporary:
+        temporary.setattr(command, "score_window", fail_on_second_window)
+        with pytest.raises(RuntimeError, match="forward failed"):
+            command.score(args)
+    assert not output.exists()
+    assert list(tmp_path.iterdir()) == [panel]
+
+    command.score(args)
+    content = output.read_text()
+    rows = (
+        json.loads(content)["rows"]
+        if format == "benchmark"
+        else [json.loads(line) for line in content.splitlines()]
+    )
+    assert [row["id"] for row in rows] == ["q1", "q2"]
+    with pytest.raises(FileExistsError):
+        command.score(args)
+    assert output.read_text() == content
+
+
+def test_scoring_does_not_replace_a_concurrent_output(decoder_command, tmp_path):
+    command, _ = decoder_command
+    output = tmp_path / "scores"
+
+    def publish() -> None:
+        with command.score_output(output) as staged:
+            staged.write("losing writer\n")
+            output.write_text("winning writer\n")
+
+    with pytest.raises(FileExistsError):
+        publish()
+    assert output.read_text() == "winning writer\n"
+    assert list(tmp_path.iterdir()) == [output]

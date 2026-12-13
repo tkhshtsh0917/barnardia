@@ -58,6 +58,8 @@ in the benchmark panel.
 The default scoring output is JSONL with the score for each candidate,
 the ranked positions, prompt token count, and measured time. Benchmark
 format adds the panel fingerprint and candidate IDs for offline comparisons.
+Completed scores are published together. A failed run leaves the output path
+available for retry.
 Token counts describe the scored prompt in this model's tokenizer. The
 recipe caches frozen activations during training, so memory grows with the
 number and length of the training prompts.
