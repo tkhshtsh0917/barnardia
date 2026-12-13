@@ -66,6 +66,8 @@ class FirstScorer:
     """Evaluate a frozen prefix, then score IDs with an optionally adapted final attention block."""
 
     def __init__(self, path: Path) -> None:
+        if not (path / "config.json").is_file():
+            raise ValueError("expected a local Qwen3.5 directory with config.json")
         self.model, self.tokenizer = load(str(path))
         if self.model.model_type != "qwen3_5":
             raise ValueError("this recipe supports local Qwen3.5 text checkpoints")

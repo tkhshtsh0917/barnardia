@@ -40,3 +40,14 @@ def test_candidate_token_must_extend_the_exact_prompt(recipe):
 
     with pytest.raises(ValueError, match="candidate C is not a single token"):
         decoder.encode_window(Tokenizer(), "sample query", ["one", "two", "three"], 4)
+
+
+def test_recipe_rejects_missing_local_model_before_loading(recipe, monkeypatch, tmp_path):
+    _, _, decoder = recipe
+
+    def unexpected_load(_path):
+        pytest.fail("the model loader must not run for a missing local snapshot")
+
+    monkeypatch.setattr(decoder, "load", unexpected_load)
+    with pytest.raises(ValueError, match="local Qwen3.5 directory"):
+        decoder.FirstScorer(tmp_path / "unavailable")
