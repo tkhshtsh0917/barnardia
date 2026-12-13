@@ -53,6 +53,7 @@ to score candidates on your machine, or connect to a model you already serve.
 - [Run the CLI or serve over REST, gRPC, or MCP](https://tkhshtsh0917.github.io/barnardia/commands/)
 - [Choose a schedule](https://tkhshtsh0917.github.io/barnardia/schedules/), [replay runs](https://tkhshtsh0917.github.io/barnardia/replay/), or [select evidence](https://tkhshtsh0917.github.io/barnardia/evidence-selection/)
 - [Train and evaluate a reranker](https://tkhshtsh0917.github.io/barnardia/training/)
+- [Compare saved benchmark reports](https://tkhshtsh0917.github.io/barnardia/commands/#compare-saved-benchmark-reports)
 - [Contribute](https://tkhshtsh0917.github.io/barnardia/contributing/) or browse the [API reference](https://tkhshtsh0917.github.io/barnardia/#api-reference)
 
 Barnardia source code is licensed under [Apache 2.0](https://github.com/tkhshtsh0917/barnardia/blob/main/LICENSE). External

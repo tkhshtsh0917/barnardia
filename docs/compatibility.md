@@ -8,6 +8,7 @@
 | CLI | Use the documented `barnardia fake`, `barnardia rerank`, `barnardia replay`, and `barnardia select` commands and JSON request fields. Read structured result fields such as `ids`, `complete`, and `reason`. Avoid parsing error message text. Enable tracing explicitly when needed. |
 | HTTP providers | The runtime renders requests for the configured provider profile. Permutation and first-token modes require different provider capabilities. Fix the endpoint, model revision, request profile, and schedule for comparable runs. |
 | Replay | Keep the original input, schedule options, and ordered calls. Observation replay uses recorded windows and decisions. Verified replay also checks the rendered request fingerprint. Preserve the original Barnardia version for verification if rendering or fingerprint generation changes. |
+| Benchmark reports | Keep the original ordered candidate panel. Barnardia 0.3 accepts the full-score and scheduled top-k reports from 0.2. Reported model fingerprints and resource counts may be absent on older reports. |
 | Training | [Training API and artifact compatibility](#training-api-and-artifact-compatibility) covers embedding recipes, feature bundles, and ranking heads. |
 
 The runtime can rerank through any endpoint that implements a supported request
