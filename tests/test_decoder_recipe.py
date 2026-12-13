@@ -1,23 +1,13 @@
 """Exercise the candidate labels, losses and adapters used by the optional MLX recipe."""
 
 import json
-from importlib import import_module
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 
-@pytest.fixture
-def recipe(monkeypatch):
-    mx = pytest.importorskip("mlx.core")
-    pytest.importorskip("mlx_lm")
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples/decoder"))
-    return mx, import_module("first_objectives"), import_module("qwen35_first")
-
-
-def test_setwise_margin_rewards_relevant_sets_without_using_tie_order(recipe):
-    mx, objectives, _ = recipe
+def test_setwise_margin_rewards_relevant_sets_without_using_tie_order(decoder_recipe):
+    mx, objectives, _ = decoder_recipe
     scores = mx.array([1.0, -1.0, 2.0, 0.0])
     labels = mx.array([1.0, 0.0, 1.0, 0.0])
 
@@ -30,8 +20,8 @@ def test_setwise_margin_rewards_relevant_sets_without_using_tie_order(recipe):
         objectives.setwise(scores, labels, 4)
 
 
-def test_candidate_token_must_extend_the_exact_prompt(recipe):
-    _, _, decoder = recipe
+def test_candidate_token_must_extend_the_exact_prompt(decoder_recipe):
+    _, _, decoder = decoder_recipe
 
     class Tokenizer:
         def apply_chat_template(self, _messages, **_options):
@@ -44,8 +34,8 @@ def test_candidate_token_must_extend_the_exact_prompt(recipe):
         decoder.encode_window(Tokenizer(), "sample query", ["one", "two", "three"], 4)
 
 
-def test_recipe_rejects_missing_local_model_before_loading(recipe, monkeypatch, tmp_path):
-    _, _, decoder = recipe
+def test_recipe_rejects_missing_local_model_before_loading(decoder_recipe, monkeypatch, tmp_path):
+    _, _, decoder = decoder_recipe
 
     def unexpected_load(_path):
         pytest.fail("the model loader must not run for a missing local snapshot")
@@ -67,9 +57,9 @@ def test_recipe_rejects_missing_local_model_before_loading(recipe, monkeypatch, 
     ],
 )
 def test_restore_rejects_invalid_adapters_and_can_retry(
-    recipe, tmp_path, configuration, values, dtype, error
+    decoder_recipe, tmp_path, configuration, values, dtype, error
 ):
-    mx, _, decoder = recipe
+    mx, _, decoder = decoder_recipe
     scorer = decoder.FirstScorer.__new__(decoder.FirstScorer)
     scorer.model = Mock()
     scorer.adapter_weights = Mock(return_value={"lora_a": mx.array([[0.0]], dtype=mx.float32)})

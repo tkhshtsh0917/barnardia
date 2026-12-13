@@ -13,12 +13,15 @@ from random import Random
 import mlx.core as mx
 from qwen35_first import FirstScorer, encode_window
 
+from barnardia.train.features.panels import normalize_question
+
 
 @dataclass(frozen=True)
 class EncodedWindow:
     """Carry one prompt's model inputs and binary relevance labels."""
 
     id: str
+    normalized_query: str
     tokens: mx.array
     ids: mx.array
     candidate_ids: tuple[str, ...]
@@ -47,12 +50,24 @@ def windows(
             if any(type(gain) is not int or gain not in (0, 1) for gain in gains):
                 raise ValueError("the recipe requires binary judgments for every candidate")
             positives = row.get("pool_positives", sum(gains))
-            if type(positives) is not int or positives < max(1, sum(gains)):
+            if type(positives) is not int or positives < sum(gains):
                 raise ValueError("pool_positives must cover the known positives")
+            query = row["query"]
             start = time.perf_counter()
-            tokens, ids = encode_window(scorer.tokenizer, row["query"], [doc["text"] for doc in docs], limit)
+            tokens, ids = encode_window(scorer.tokenizer, query, [doc["text"] for doc in docs], limit)
             elapsed = time.perf_counter() - start
-            result.append(EncodedWindow(row["id"], tokens, ids, candidate_ids, gains, positives, elapsed))
+            result.append(
+                EncodedWindow(
+                    row["id"],
+                    normalize_question(query),
+                    tokens,
+                    ids,
+                    candidate_ids,
+                    gains,
+                    positives,
+                    elapsed,
+                )
+            )
 
     if not result:
         raise ValueError("input panel is empty")
@@ -67,7 +82,7 @@ def order(scores: list[float]) -> list[int]:
 
 
 def ndcg(ranking: list[int], window: EncodedWindow) -> float:
-    """Compute nDCG@10 against the full pool's known positives."""
+    """Compute nDCG@10 for a validation window whose pool has a known positive."""
     actual = sum(
         window.labels[index] / math.log2(position + 2) for position, index in enumerate(ranking[:10])
     )

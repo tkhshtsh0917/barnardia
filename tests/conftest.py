@@ -4,9 +4,19 @@ from __future__ import annotations
 
 import threading
 from http.server import ThreadingHTTPServer
+from importlib import import_module
+from pathlib import Path
 
 import pytest
 from http_doubles import Handler
+
+
+@pytest.fixture
+def decoder_recipe(monkeypatch):
+    mx = pytest.importorskip("mlx.core")
+    pytest.importorskip("mlx_lm")
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples/decoder"))
+    return mx, import_module("first_objectives"), import_module("qwen35_first")
 
 
 @pytest.fixture(scope="module")

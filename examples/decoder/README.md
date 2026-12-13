@@ -46,9 +46,12 @@ barnardia bench --kind compare --baseline ./base.json \
 
 The output directories contain adapter weights, fingerprints for the base
 snapshot and input panels, and per-epoch validation metrics. The best
-validation nDCG@10 selects each saved adapter. An optional integer
+validation nDCG@10 selects each saved adapter. Training and validation
+questions must have disjoint IDs and normalized text. An optional integer
 `pool_positives` records the count of positives in the pool before a shortlist
-was built. The recipe uses that count during validation. The generic
+was built. Scoring accepts panels with zero positives. During validation, the
+recipe skips questions with zero positives in the pool and requires at least
+one question with a known positive. The generic
 `bench --kind compare` command computes metrics on the candidates provided
 in the benchmark panel.
 

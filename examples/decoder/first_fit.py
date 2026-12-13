@@ -125,10 +125,17 @@ def train(args: argparse.Namespace) -> None:
     )
     if any(set(row.labels) != {0, 1} for row in training):
         raise ValueError("every training window needs a positive and a negative")
-    if {row.id for row in training} & {row.id for row in validation}:
-        raise ValueError("training and validation query IDs must be disjoint")
+    if {row.id for row in training} & {row.id for row in validation} or {
+        row.normalized_query for row in training
+    } & {row.normalized_query for row in validation}:
+        raise ValueError("training and validation questions must be disjoint by ID and normalized text")
     if "setwise" in args.objectives and any(not 1 <= args.set_size < len(row.labels) for row in training):
         raise ValueError("set size must be positive and smaller than each training window")
+
+    validation = [row for row in validation if row.pool_positives > 0]
+    if not validation:
+        raise ValueError("validation requires at least one question with a known positive")
+
     common = {
         "base_sha256": fingerprint(args.model),
         "train_sha256": sha256(args.train_panel.read_bytes()).hexdigest(),
