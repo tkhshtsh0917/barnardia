@@ -18,11 +18,17 @@ Scores = dict[str, torch.Tensor]
 Scorer = Callable[[str, list[str]], Scores]
 
 
-def cross_scorer(path: Path, device: str, *, max_length: int = 256, checkpoint: Path | None = None) -> Scorer:
+def cross_scorer(
+    path: Path, device: str, *, max_length: int | None = None, checkpoint: Path | None = None
+) -> Scorer:
     tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
     model = load_inference_model(path, checkpoint)
 
     model.to(device).eval()
+    if max_length is None:
+        max_length = getattr(model.config, "barnardia_max_length", 256)
+        if type(max_length) is not int or max_length < 1:
+            raise ValueError("invalid Barnardia cross-encoder input length")
     max_length = pair_token_limit(model, tokenizer, max_length)
 
     def run(query: str, texts: list[str]) -> Scores:

@@ -116,11 +116,11 @@ def main() -> None:
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--port", type=int, default=18087)
-    parser.add_argument("--max-length", type=int, default=256)
+    parser.add_argument("--max-length", type=int)
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
 
-    if min(args.max_length, args.threads, args.port) < 1:
+    if min(args.threads, args.port) < 1 or (args.max_length is not None and args.max_length < 1):
         parser.error("length, threads and port must be positive")
     if args.final_model is not None or args.shortlist is not None:
         if args.final_model is None or args.shortlist is None or not 1 <= args.shortlist <= 100:

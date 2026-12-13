@@ -196,7 +196,8 @@ barnardia serve http --cross-encoder ./exported --port 8080
 Install the `training` extra for these commands. The training report records
 the base snapshot hash, both panel hashes, and the effective input length.
 Use `--set-size` to set the setwise objective's subset size (default 3).
-Export verifies the base and preserves the input limit in the tokenizer.
+Export verifies the base and saves the effective input limit for local
+inference. Unexported models continue to use a default cap of 256 tokens.
 Use `--model` with export if you have moved the original snapshot.
 Keep the test panel separate from training and checkpoint selection.
 

@@ -3,8 +3,10 @@
 import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+import torch
 from test_cross_context import run
 from test_installed_workflow import make_snapshot
 from transformers import (
@@ -14,6 +16,7 @@ from transformers import (
     ModernBertConfig,
 )
 
+from barnardia.rerank.scorers import cross_scorer
 from barnardia.train.encoders.cross.output import publish_directory
 
 
@@ -44,7 +47,7 @@ def snapshot_at(snapshot: Path, architecture: str) -> None:
             num_hidden_layers=1,
             num_attention_heads=2,
             intermediate_size=24,
-            max_position_embeddings=32,
+            max_position_embeddings=384,
             pad_token_id=config.pad_token_id,
         )
     AutoModelForSequenceClassification.from_config(config).save_pretrained(snapshot)
@@ -75,6 +78,7 @@ def test_train_export_rank_and_benchmark(tmp_path: Path, architecture: str) -> N
     write_panel(train, "training query")
     request = write_panel(validation, "validation query")
     snapshot_at(model, architecture)
+    length = 300 if architecture == "modernbert" else 12
 
     cli(
         "train",
@@ -94,10 +98,13 @@ def test_train_export_rank_and_benchmark(tmp_path: Path, architecture: str) -> N
         "--seeds",
         "42",
         "--max-length",
-        "12",
+        str(length),
     )
     cli("train", "export-cross", "--training", trained, "--output", exported)
-    assert AutoTokenizer.from_pretrained(exported).model_max_length == 12
+    assert AutoTokenizer.from_pretrained(exported).model_max_length == length
+    with patch("barnardia.rerank.scorers.score", return_value=torch.zeros(1)) as score:
+        cross_scorer(exported, "cpu")("query", ["candidate"])
+    assert score.call_args.args[5] == length
 
     result = json.loads(cli("rerank", "--cross-encoder", exported, request=request))
     cli("bench", "--kind", "local", "--cross-encoder", exported, "--output", reports, validation)

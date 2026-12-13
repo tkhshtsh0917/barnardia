@@ -56,6 +56,7 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         if type(length) is not int or length < 1:
             parser.error("invalid effective length in training.json")
         tokenizer.model_max_length = min(tokenizer.model_max_length, length)
+        model.config.barnardia_max_length = tokenizer.model_max_length
     with publish_directory(args.output) as output:
         model.save_pretrained(output)
         tokenizer.save_pretrained(output)
