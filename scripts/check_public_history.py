@@ -53,10 +53,12 @@ PUBLIC_JSON_FIXTURES = {
 }
 PUBLIC_PNG_DIGESTS = {
     "assets/logo.png": {
+        "edd1a555564d388a1412586af2e58a3d8f594bb743435dc4b9aeb74f7e04cebf",
         "bebc56fe36eefa2e2fa2246d3b708f7257f159dfedc0c2dcb7b93f077364ac77",
         "3af6389070b27f7c8d02ca92d9c8c02ded260bc1613d40ff85ece9c00759647f",
     },
     "assets/social-preview.png": {
+        "0c6269bf1006a9b15dc3a0a3a5a2f0bbe33bf7bb9d9204a3a9d32944a5bb481c",
         "15f2a04456ef6f89f9d30054d32db0f87f3dd4609a6b18a3f5e51ba3367d1345",
         "706b1350b6fa9b72632ebdcda4a3759e8f68e5f46453a2cde8d13cad260ab138",
     },

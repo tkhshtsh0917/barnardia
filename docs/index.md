@@ -1,22 +1,18 @@
 ---
+title: Reranking and evidence selection
 hide:
   - navigation
   - toc
 ---
 
 <div class="barnardia-hero" markdown>
-<div markdown>
 
-# Barnardia
+# ![Barnardia](assets/wordmark.svg) {#barnardia}
 
 Listwise reranking and evidence selection for search and RAG.
 
 [Get started](#quickstart){ .md-button .md-button--primary }
 [Python API](reference/python.md){ .md-button }
-
-</div>
-
-![Barnardia flower spike](assets/logo.svg)
 
 </div>
 

@@ -28,6 +28,7 @@ nav = [
 
 [project.theme]
 variant = "modern"
+custom_dir = "overrides"
 language = "en"
 logo = "assets/logo.svg"
 favicon = "assets/favicon.svg"

@@ -1,6 +1,4 @@
-![Barnardia · Reranking and evidence selection](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/main/assets/social-preview.png)
-
-# Barnardia
+# ![Barnardia](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/main/assets/wordmark.svg)
 
 **Rerank search results and select evidence for RAG.**
 

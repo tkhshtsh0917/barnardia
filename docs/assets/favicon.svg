@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img"><title>Barnardia flower and ranked branches</title><defs><mask id="flower-cutout" x="-36" y="-36" width="72" height="72" maskUnits="userSpaceOnUse"><rect x="-36" y="-36" width="72" height="72" fill="white"/><circle r="6.2" fill="black"/></mask></defs><g fill="#6744a1" transform="translate(80 47)" mask="url(#flower-cutout)"><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(0)"/><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(60)"/><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(120)"/><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(180)"/><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(240)"/><ellipse cy="-15" rx="8.5" ry="14.5" transform="rotate(300)"/></g><path d="M80 136V73M80 107L103 87H124M80 116L57 97H36" fill="none" stroke="#6744a1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"
+     width="160" height="160" role="img">
+<title>Barnardia</title>
+<style>@media (prefers-color-scheme:dark){g{fill:#c3a6ff}rect{fill:white}}</style>
+<rect x="61" y="13" width="38" height="38" rx="6"
+      fill="#9e72ff" transform="rotate(45 80 32)"/>
+<g fill="#5628e6">
+  <g id="tier">
+    <path d="M30 50 Q30 46 34 48 L73 68 Q76 69.5 76 73 V102 Q76 106 72 104
+             L33 84 Q30 82.5 30 79 Z"/>
+    <path d="M20 97 Q20 93 24 95 L73 119 Q76 120.5 76 124 V152 Q76 156 72 154
+             Q47 144 23 131 Q20 129 20 126 Z"/>
+  </g>
+  <use href="#tier" transform="translate(160 0) scale(-1 1)"/>
+</g>
+</svg>

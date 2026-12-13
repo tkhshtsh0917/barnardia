@@ -62,6 +62,9 @@ def build_site(output: Path) -> None:
         staging = work / "site"
 
         shutil.copytree(ROOT / "docs", guides)
+        for image in ("wordmark.svg", "social-preview.png"):
+            shutil.copy2(ROOT / "assets" / image, guides / "assets")
+        shutil.copytree(ROOT / "overrides", work / "overrides")
         shutil.copy2(ROOT / "zensical.toml", work)
         python_source = Path("src/barnardia")
         shutil.copytree(
