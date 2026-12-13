@@ -176,6 +176,14 @@ barnardia train --features ./matched-130m \
   --teacher ./teacher --output ./run-130m
 ```
 
+## Train a first-token decoder reranker
+
+The experimental [Qwen3.5 recipe](https://github.com/tkhshtsh0917/barnardia/tree/main/examples/decoder)
+fits a local MLX-LM decoder on Apple Silicon. It reads one candidate window
+at a time and scores each candidate from its first-token ID logit. Use
+judged JSONL panels to compare the listwise and setwise objectives, save the
+selected LoRA adapters, and export scores for `bench --kind compare`.
+
 ## Fine-tune a cross-encoder on judged windows
 
 Use the CLI with a local Transformers checkpoint configured for a single

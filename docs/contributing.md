@@ -18,6 +18,7 @@
 | Evidence selection and source spans | `src/barnardia/evidence` |
 | Rust extension and JSON runtime entry points | `crates/barnardia-python` |
 | Encoder model recipes | `examples/encoder` |
+| Decoder model recipes | `examples/decoder` |
 
 Organize training code by how the model consumes candidates and produces
 scores. Embedding rankers encode text and score candidate representations.
