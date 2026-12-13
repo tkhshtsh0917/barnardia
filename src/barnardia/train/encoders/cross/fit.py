@@ -25,8 +25,10 @@ def forward(model, tokenizer, encoded, indices, width):
     return logits.reshape(len(indices), width)
 
 
-def objective_loss(scores, labels, objective, teacher=None, teacher_weight=1.0):
-    loss = listwise_loss(scores, labels) if objective == "listwise" else setwise_loss(scores, labels, 3)
+def objective_loss(scores, labels, objective, teacher=None, teacher_weight=1.0, *, set_size=3):
+    loss = (
+        listwise_loss(scores, labels) if objective == "listwise" else setwise_loss(scores, labels, set_size)
+    )
     if teacher is not None:
         loss = loss + teacher_weight * kl_div(
             log_softmax(scores.float(), dim=1), teacher, reduction="batchmean"
@@ -66,6 +68,7 @@ def fit(args, tokenizer, train, valid, objective, teacher, seed, directory):
                 objective,
                 None if teacher is None else teacher[indices],
                 args.teacher_weight,
+                set_size=args.set_size,
             )
             optimizer.zero_grad()
             loss.backward()

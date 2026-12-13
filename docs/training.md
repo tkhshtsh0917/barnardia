@@ -177,6 +177,31 @@ barnardia train --features ./matched-130m \
 
 ## Fine-tune a cross-encoder on judged windows
 
+Use the CLI with a local Transformers checkpoint configured for a single
+logit per query-document pair. Provide two disjoint JSONL panels in the
+[frozen panel format](#score-a-frozen-candidate-panel). Each split needs
+a fixed candidate count of at least three per question, binary judgments
+for every candidate, and at least one positive per question.
+
+```sh
+barnardia train cross --model ./base --train-panel train.jsonl \
+  --validation-panel validation.jsonl --output ./cross-run
+barnardia train export-cross --training ./cross-run --arm listwise-supervised \
+  --output ./exported
+barnardia bench --kind local --cross-encoder ./exported --output ./scores test.jsonl
+barnardia rerank --cross-encoder ./exported < request.json
+barnardia serve http --cross-encoder ./exported --port 8080
+```
+
+Install the `training` extra for these commands. The training report records
+the base snapshot hash, both panel hashes, and the effective input length.
+Use `--set-size` to set the setwise objective's subset size (default 3).
+Export verifies the base and preserves the input limit in the tokenizer.
+Use `--model` with export if you have moved the original snapshot.
+Keep the test panel separate from training and checkpoint selection.
+
+### Use legacy matched windows and teacher scores
+
 Use a local single-logit Transformers classifier such as
 `hotchpotch/japanese-reranker-tiny-v2`. The embedding table stays frozen.
 Each optimizer batch contains whole query windows. The four arms cross
@@ -184,7 +209,7 @@ listwise and setwise losses with the use of aligned teacher logits.
 Select each arm's checkpoint by validation nDCG@10 before scoring test data.
 
 ```sh
-python -m barnardia.train.encoders.cross.train --model /path/to/tiny-snapshot \
+barnardia train cross --model /path/to/tiny-snapshot \
   --features ./matched --teacher ./teacher --output ./cross-run
 python -m barnardia.bench.cross_encoder --training ./cross-run \
   --matched ./matched --unseen ./features \
@@ -208,7 +233,7 @@ snapshot and the checkpoint named in `training.json` to export a standalone
 model directory for inference with Transformers.
 
 ```sh
-python -m barnardia.train.encoders.cross.export --model /path/to/tiny-snapshot \
+barnardia train export-cross --model /path/to/tiny-snapshot \
   --checkpoint ./cross-run/listwise-distilled-42/delta.pt --output ./exported
 ```
 

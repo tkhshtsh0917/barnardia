@@ -1,8 +1,47 @@
 """Align cached candidate windows with the original cross-encoder inputs."""
 
+from pathlib import Path
 from typing import Any
 
 import torch
+
+from barnardia.train.features.panels import load_panel, normalize_question
+
+
+def judged_panels(train: Path, validation: Path) -> tuple[list, dict[str, str]]:
+    panels = [load_panel(path) for path in (train, validation)]
+    ids = [{row["id"] for row in rows} for rows, _ in panels]
+    texts = [{normalize_question(row["query"]) for row in rows} for rows, _ in panels]
+    if ids[0] & ids[1] or texts[0] & texts[1]:
+        raise ValueError("train and validation questions must be disjoint")
+
+    splits = [panel_inputs(rows) for rows, _ in panels]
+    return splits, {name: item[1] for name, item in zip(("train", "validation"), panels, strict=True)}
+
+
+def panel_inputs(rows: list[dict]) -> tuple[list[str], list[str], torch.Tensor]:
+    queries, docs, labels = [], [], []
+    width = len(rows[0]["candidates"])
+    for row in rows:
+        candidates = row["candidates"]
+        gains = [candidate["gain"] for candidate in candidates]
+        if (
+            width < 3
+            or len(candidates) != width
+            or any(type(gain) is not int for gain in gains)
+            or 1 not in gains
+        ):
+            raise ValueError(
+                "a split requires equal-width windows of at least 3 judged candidates with a positive"
+            )
+        query = row["query"]
+        documents = [candidate["text"] for candidate in candidates]
+        if any(not isinstance(text, str) or not text.strip() for text in [query, *documents]):
+            raise ValueError("training requires nonempty query and candidate texts")
+        queries.extend([query] * width)
+        docs.extend(documents)
+        labels.append(gains)
+    return queries, docs, torch.tensor(labels, dtype=torch.float32)
 
 
 def validate_window_manifest(data: dict[str, Any]) -> None:
