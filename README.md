@@ -1,4 +1,4 @@
-# ![Barnardia](https://raw.githubusercontent.com/tkhshtsh0917/barnardia/main/assets/wordmark.svg)
+# [![Barnardia](https://tkhshtsh0917.github.io/barnardia/assets/social-preview.png)](https://tkhshtsh0917.github.io/barnardia/)
 
 **Rerank search results and select evidence for RAG.**
 
