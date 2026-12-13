@@ -230,3 +230,16 @@ def test_records_the_selected_score_name(comparison, tmp_path, capsys) -> None:
     assert result["baseline"]["metadata"]["score_method"] == "score"
     assert result["candidate"]["metadata"]["score_method"] == "other"
     assert result["baseline"]["metadata"]["report_sha256"] == result["candidate"]["metadata"]["report_sha256"]
+
+
+@pytest.mark.parametrize("ids", ["ab", {"a": 1, "b": 2}])
+def test_scored_ids_must_be_an_array(ids, comparison, tmp_path, capsys) -> None:
+    panel, _, candidate = comparison
+    row = json.loads(panel.read_text())
+    row["candidates"] = [{"id": i, "text": i, "gain": int(i == "a")} for i in ("a", "b")]
+    panel.write_text(json.dumps(row), encoding="utf-8")
+    candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+    candidate["rows"][0].update(ids=ids, scores={"score": [1, 0]})
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, candidate, candidate)
+    assert "candidate IDs" in capsys.readouterr().err

@@ -158,7 +158,7 @@ complete responses. Questions with zero judged positives have no ranking
 score and are excluded from the paired nDCG estimate.
 
 For a cascade with full scores, the comparison can recover the shortlist
-from its ordered scores. For truncated local cascade results, supply an
+from its ordered scores. For truncated local cascade results, supply a
 standalone cross-encoder score report with `--baseline-first` or
 `--candidate-first`. A matching snapshot SHA-256 and device allow the
 comparison to reconstruct an unseen portion of the shortlist. A legacy

@@ -155,7 +155,8 @@ def score_method(row: dict, method: str | None, label: str) -> str | None:
 
 
 def scored_positions(row: dict, candidate_ids: list, method: str | None, label: str) -> list[int]:
-    if list(map(identity, row["ids"])) != list(map(identity, candidate_ids)):
+    ids = row["ids"]
+    if not isinstance(ids, list) or list(map(identity, ids)) != list(map(identity, candidate_ids)):
         raise ValueError(f"{label}: scored candidate IDs do not match the panel in order")
 
     values = row["scores"][score_method(row, method, label)]
