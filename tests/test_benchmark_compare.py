@@ -36,6 +36,12 @@ def comparison(tmp_path: Path) -> tuple:
     return panel, baseline, candidate
 
 
+def first_stage(tmp_path: Path, report: dict) -> str:
+    path = tmp_path / "prior.json"
+    path.write_text(json.dumps(report), encoding="utf-8")
+    return str(path)
+
+
 def run(tmp_path: Path, panel: Path, baseline: dict, candidate: dict, *extra: str) -> None:
     before, after = tmp_path / "before.json", tmp_path / "after.json"
     before.write_text(json.dumps(baseline), encoding="utf-8")
@@ -59,11 +65,10 @@ def run(tmp_path: Path, panel: Path, baseline: dict, candidate: dict, *extra: st
     )
 
 
-def test_compares_legacy_results_and_recovers_shortlist(comparison, tmp_path: Path, capsys) -> None:
+def test_compares_results_and_recovers_verified_shortlist(comparison, tmp_path: Path, capsys) -> None:
     panel, baseline, candidate = comparison
-    prior = tmp_path / "prior.json"
-    prior.write_text(json.dumps(candidate), encoding="utf-8")
-    run(tmp_path, panel, baseline, candidate, "--baseline-first", str(prior))
+    baseline["model_sha256"] = candidate["model_sha256"] = "a" * 64
+    run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
     result = json.loads(capsys.readouterr().out)
     before = result["rows"][0]["baseline"]
 
@@ -124,9 +129,95 @@ def test_losses_require_fully_judged_candidates(comparison, tmp_path: Path, caps
     row["candidates"][-1]["gain"] = None
     panel.write_text(json.dumps(row) + "\n", encoding="utf-8")
     baseline["panel_sha256"] = candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+    baseline["model_sha256"] = candidate["model_sha256"] = "a" * 64
     prior = tmp_path / "prior.json"
     prior.write_text(json.dumps(candidate), encoding="utf-8")
     run(tmp_path, panel, baseline, candidate, "--baseline-first", str(prior))
     result = json.loads(capsys.readouterr().out)["baseline"]["metrics"]
     assert result["shortlist_recall"] == {"mean": 1.0, "queries": 1}
     assert result["shortlist_loss"] == {"mean": None, "queries": 0}
+
+
+def test_legacy_first_stage_cannot_supply_hidden_candidates(comparison, tmp_path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    baseline["model_sha256"] = "a" * 64
+    candidate.pop("kind")
+    candidate["rows"][0]["scores"]["score"] = [1, 3, 0, 2]
+    prior = first_stage(tmp_path, candidate)
+    run(tmp_path, panel, baseline, candidate, "--baseline-first", prior)
+    result = json.loads(capsys.readouterr().out)["baseline"]
+
+    assert result["complete_queries"] == 1
+    assert result["metrics"]["shortlist_recall"]["queries"] == 0
+    assert result["metadata"]["first_stage"] == {
+        "report_sha256": hashlib.sha256(Path(prior).read_bytes()).hexdigest(),
+        "model_match": "name_and_device",
+    }
+
+
+def test_legacy_full_cascade_keeps_shortlist_metrics(comparison, tmp_path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    baseline["rows"][0]["result"]["ids"].append("c")
+    run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
+    result = json.loads(capsys.readouterr().out)["baseline"]
+    assert result["metrics"]["shortlist_recall"]["mean"] == 1.0
+    assert result["metadata"]["shortlist_source"] == "cascade_ranking"
+
+
+def test_rejects_embedding_as_first_stage(comparison, tmp_path) -> None:
+    panel, baseline, candidate = comparison
+    candidate["kind"] = "embedding"
+    candidate["rows"][0]["scores"]["cosine"] = [0, 1, 2, 3]
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
+
+
+def test_rejects_cutoff_past_legacy_failure_depth(comparison, tmp_path, capsys) -> None:
+    panel, _, _ = comparison
+    row = json.loads(panel.read_text())
+    ids = [str(i) for i in range(12)]
+    row["candidates"] = [{"id": i, "text": i, "gain": int(i == "11")} for i in ids]
+    panel.write_text(json.dumps(row), encoding="utf-8")
+    common = {"panel_sha256": hashlib.sha256(panel.read_bytes()).hexdigest()}
+    baseline = {
+        **common,
+        "kind": "endpoint",
+        "rows": [{"id": "q", "seconds": 0.1, "result": {"ids": ids[:10], "complete": False}}],
+    }
+    candidate = {
+        **common,
+        "rows": [{"id": "q", "seconds": 0.1, "ids": ids, "scores": {"score": list(range(12))}}],
+    }
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, baseline, candidate, "--cutoff", "12")
+    assert "requested cutoff" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("field", ["question", "scored candidate", "ranked candidate"])
+def test_ids_match_by_value_and_type(field, comparison, tmp_path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    row = json.loads(panel.read_text())
+    row["id"] = 1
+    panel.write_text(json.dumps(row), encoding="utf-8")
+    baseline["panel_sha256"] = candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+    baseline["rows"][0]["id"] = candidate["rows"][0]["id"] = 1
+    if field == "question":
+        candidate["rows"][0]["id"] = True
+    elif field == "scored candidate":
+        candidate["rows"][0]["ids"][0] = True
+    else:
+        baseline["rows"][0]["result"]["ids"][0] = True
+
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, baseline, candidate)
+    assert field in capsys.readouterr().err
+
+
+def test_records_the_selected_score_name(comparison, tmp_path, capsys) -> None:
+    panel, _, candidate = comparison
+    candidate["rows"][0]["scores"]["other"] = [3, 2, 1, 0]
+    run(tmp_path, panel, candidate, candidate, "--baseline-method", "score", "--candidate-method", "other")
+    result = json.loads(capsys.readouterr().out)
+    assert result["baseline"]["metadata"]["score_method"] == "score"
+    assert result["candidate"]["metadata"]["score_method"] == "other"
+    assert result["baseline"]["metadata"]["report_sha256"] == result["candidate"]["metadata"]["report_sha256"]

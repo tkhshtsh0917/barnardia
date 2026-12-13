@@ -3,6 +3,7 @@
 import json
 import math
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -41,55 +42,81 @@ def read_artifact(
     first_stage: Path | None = None,
 ) -> Artifact:
     """Accept full-score artifacts and scheduled top-k artifacts from earlier releases."""
-    report = read_matching(path, panel, fingerprint)
+    report, report_sha = read_matching(path, panel, fingerprint)
+    method = score_method(report["rows"][0], method, str(path))
     shortlist = report.get("shortlist")
     if shortlist is not None and (type(shortlist) is not int or shortlist < 1):
         raise ValueError(f"{path}: invalid shortlist size")
     if first_stage is not None and (shortlist is None or report.get("kind") == "endpoint"):
         raise ValueError(f"{path}: a local cascade with a declared shortlist is required")
 
-    preliminary = read_matching(first_stage, panel, fingerprint) if first_stage else None
-    if preliminary is not None:
-        verify_first_stage(report, preliminary)
+    prior_rows, source = first_stage_source(first_stage, report, panel, fingerprint)
+    verified = source is not None and source["model_match"] == "snapshot_sha256"
+    depth = 10 if report.get("kind") in {"local", "endpoint"} else None
 
     rankings = []
     for index, (query, row) in enumerate(zip(panel, report["rows"], strict=True)):
         label = f"{path} question {query['id']!r}"
-        prior = preliminary["rows"][index] if preliminary else None
-        rankings.append(read_ranking(query, row, k, shortlist, prior, method, label))
+        prior = prior_rows[index] if prior_rows else None
+        rankings.append(read_ranking(query, row, k, shortlist, prior, method, label, depth, verified))
 
     metadata = {key: value for key, value in report.items() if key not in {"rows", "summary"}}
-    metadata["shortlist_source"] = "first_stage_report" if preliminary else "full_cascade_ranking"
+    metadata.update(report_sha256=report_sha, score_method=method, first_stage=source)
+    metadata["shortlist_source"] = "first_stage_report" if verified else "cascade_ranking"
     if not any(r.shortlist is not None for r in rankings):
         metadata["shortlist_source"] = None
     return Artifact(rankings, metadata, usage_totals(report["rows"]))
 
 
-def read_matching(path: Path, panel: list[dict], fingerprint: str) -> dict:
-    report = json.loads(path.read_text())
+def identity(value: Any) -> tuple[type, Any]:
+    return type(value), value
+
+
+def read_matching(path: Path, panel: list[dict], fingerprint: str) -> tuple[dict, str]:
+    raw = path.read_bytes()
+    report = json.loads(raw)
     if not isinstance(report, dict) or not isinstance(report.get("rows"), list):
         raise ValueError(f"{path}: expected a benchmark report with rows")
     if report["panel_sha256"] != fingerprint:
         raise ValueError(f"{path}: panel fingerprint mismatch")
-    if [row["id"] for row in report["rows"]] != [row["id"] for row in panel]:
+    if [identity(row["id"]) for row in report["rows"]] != [identity(row["id"]) for row in panel]:
         raise ValueError(f"{path}: question IDs do not match the panel in order")
-    return report
+    return report, sha256(raw).hexdigest()
 
 
-def verify_first_stage(report: dict, first: dict) -> None:
-    if first.get("shortlist") is not None or first.get("final_model_id") is not None:
-        raise ValueError("first-stage report must contain independent scores")
+def first_stage_source(
+    path: Path | None, report: dict, panel: list[dict], fingerprint: str
+) -> tuple[list[dict], dict | None]:
+    if path is None:
+        return [], None
+
+    first, digest = read_matching(path, panel, fingerprint)
+    kind = first.get("kind")
+    if (
+        kind not in (None, "cross")
+        or first.get("shortlist") is not None
+        or first.get("final_model_id") is not None
+        or any("result" in row or set(row["scores"]) != {"score"} for row in first["rows"])
+    ):
+        raise ValueError("first-stage report must contain standalone cross-encoder scores")
+
     model = report.get("cross_encoder", report.get("model_id"))
     before, after = first.get("model_sha256"), report.get("model_sha256")
     same_model = before == after if before and after else first.get("model_id") == model and bool(model)
     if not same_model or first.get("device") != report.get("device") or not first.get("device"):
         raise ValueError("first-stage model or device differs from the cascade")
+    return first["rows"], {
+        "report_sha256": digest,
+        "model_match": "snapshot_sha256" if before and after else "name_and_device",
+    }
 
 
 def usage_totals(rows: list[dict]) -> dict[str, int]:
     reports = [row["usage_summary"] for row in rows if "usage_summary" in row]
     if not reports:
         return {}
+    if any(not isinstance(record, dict) for record in reports):
+        raise ValueError("invalid token usage summary")
 
     fields = ("known_total_tokens", "unknown_total_attempts", "unknown_send_calls")
     values = [record.get(field) for record in reports for field in fields]
@@ -102,10 +129,11 @@ def usage_totals(rows: list[dict]) -> dict[str, int]:
     }
 
 
-def scored_positions(row: dict, candidate_ids: list, method: str | None, label: str) -> list[int]:
-    if row["ids"] != candidate_ids:
-        raise ValueError(f"{label}: scored candidate IDs do not match the panel in order")
-
+def score_method(row: dict, method: str | None, label: str) -> str | None:
+    if "result" in row:
+        if method is not None:
+            raise ValueError(f"{label}: ranked artifacts do not have score fields")
+        return None
     scores = row["scores"]
     if not isinstance(scores, dict) or not scores:
         raise ValueError(f"{label}: expected named score fields")
@@ -113,7 +141,14 @@ def scored_positions(row: dict, candidate_ids: list, method: str | None, label: 
     if name not in scores:
         raise ValueError(f"{label}: choose a score field from {', '.join(scores)}")
 
-    values = scores[name]
+    return name
+
+
+def scored_positions(row: dict, candidate_ids: list, method: str | None, label: str) -> list[int]:
+    if list(map(identity, row["ids"])) != list(map(identity, candidate_ids)):
+        raise ValueError(f"{label}: scored candidate IDs do not match the panel in order")
+
+    values = row["scores"][score_method(row, method, label)]
     if len(values) != len(candidate_ids) or not all(
         type(v) in (int, float) and math.isfinite(v) for v in values
     ):
@@ -122,45 +157,64 @@ def scored_positions(row: dict, candidate_ids: list, method: str | None, label: 
     return sorted(range(len(values)), key=lambda i: (-values[i], i))
 
 
-def observed_positions(row: dict, ids: list, k: int, label: str) -> tuple[list[int], bool]:
+def observed_positions(row: dict, ids: list, k: int, label: str, depth: int | None) -> tuple[list[int], bool]:
     result = row["result"]
     complete = result["complete"]
     ranks = result["ids"]
     if not isinstance(ranks, list):
         raise ValueError(f"{label}: ranked candidate IDs must be an array")
-    positions = {doc_id: index for index, doc_id in enumerate(ids)}
+    ranks = list(map(identity, ranks))
+    positions = {identity(doc_id): index for index, doc_id in enumerate(ids)}
     if type(complete) is not bool or len(set(ranks)) != len(ranks) or any(r not in positions for r in ranks):
         raise ValueError(f"{label}: invalid ranked candidate IDs or completion flag")
-    if complete and len(ranks) < min(k, len(ids)):
-        raise ValueError(f"{label}: complete result does not contain the requested cutoff")
+    available = len(ranks)
+    if depth is not None:
+        available = min(depth, available) if complete else depth
+    if available < min(k, len(ids)):
+        raise ValueError(f"{label}: result does not support the requested cutoff")
 
     return [positions[r] for r in ranks], complete
 
 
 def read_shortlist(
-    ranking: list[int], ids: list, shortlist: int | None, prior: dict | None, complete: bool, label: str
+    ranking: list[int],
+    ids: list,
+    shortlist: int | None,
+    prior: dict | None,
+    complete: bool,
+    label: str,
+    verified: bool,
 ) -> list[int] | None:
     if shortlist is None or not complete:
         return None
 
     size = min(shortlist, len(ids))
+    observed = ranking[:size] if len(ranking) >= size else None
     if prior is None:
-        return ranking[:size] if len(ranking) == len(ids) else None
+        return observed
 
     selected = scored_positions(prior, ids, "score", label)[:size]
     if not set(ranking[:size]) <= set(selected):
         raise ValueError(f"{label}: ranking disagrees with the supplied first stage")
-    return selected
+    return selected if verified else observed
 
 
 def read_ranking(
-    query: dict, row: dict, k: int, shortlist: int | None, prior: dict | None, method: str | None, label: str
+    query: dict,
+    row: dict,
+    k: int,
+    shortlist: int | None,
+    prior: dict | None,
+    method: str | None,
+    label: str,
+    depth: int | None,
+    verified: bool,
 ) -> Ranking:
     ids = [d["id"] for d in query["candidates"]]
     if "result" in row:
         if method is not None:
             raise ValueError(f"{label}: ranked artifacts do not have score fields")
-        ranking, complete = observed_positions(row, ids, k, label)
+        ranking, complete = observed_positions(row, ids, k, label, depth)
     else:
         ranking, complete = scored_positions(row, ids, method, label), True
 
@@ -168,7 +222,7 @@ def read_ranking(
     if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
         raise ValueError(f"{label}: invalid query latency")
 
-    selected = read_shortlist(ranking, ids, shortlist, prior, complete, label)
+    selected = read_shortlist(ranking, ids, shortlist, prior, complete, label, verified)
     pairs = row.get("scored_pairs")
     if pairs is not None and (type(pairs) is not int or pairs < 0):
         raise ValueError(f"{label}: invalid scored-pair count")

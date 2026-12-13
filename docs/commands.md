@@ -147,7 +147,9 @@ The reports must match the panel fingerprint and question order. Full-score
 reports must also match candidate order. Use `--baseline-method` or
 `--candidate-method` to select a score field when a report contains multiple
 methods. Set `--cutoff` to the same depth or a smaller depth when comparing
-truncated ranked results. The default cutoff is 10.
+truncated ranked results. Standard scheduled benchmarks request up to 10
+results, including when an execution falls back. The default cutoff is 10.
+The output records each report's SHA-256 and the score field used.
 
 The output includes nDCG, MRR, recall of known positives, hit rate, and the
 fraction of returned results with judgments. An incomplete response is
@@ -157,8 +159,13 @@ score and are excluded from the paired nDCG estimate.
 
 For a cascade with full scores, the comparison can recover the shortlist
 from its ordered scores. For truncated local cascade results, supply an
-independent first-stage score report with `--baseline-first` or
-`--candidate-first`. With binary judgments for every candidate and a
+standalone cross-encoder score report with `--baseline-first` or
+`--candidate-first`. A matching snapshot SHA-256 and device allow the
+comparison to reconstruct an unseen portion of the shortlist. A legacy
+report without a snapshot hash can still be checked by model name and
+device. The output records this weaker check, and shortlist metrics are
+available only if the cascade itself recorded the entire shortlist.
+With binary judgments for every candidate and a
 shortlist at least as large as the cutoff, the comparison splits the nDCG
 shortfall into loss at the first stage, choice of the top results, and order
 within those results. The summary also includes question-level wins, ties
