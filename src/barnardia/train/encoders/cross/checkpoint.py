@@ -7,8 +7,7 @@ import torch
 from transformers import AutoModelForSequenceClassification
 
 
-def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
-    """Load a complete single-logit classifier, with an optional training delta."""
+def load_classifier(path: Path) -> tuple[Any, set[str]]:
     model, loading = AutoModelForSequenceClassification.from_pretrained(
         path, local_files_only=True, output_loading_info=True
     )
@@ -17,7 +16,23 @@ def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
             f"cross-encoder must return one logit per pair, configured num_labels={model.config.num_labels}"
         )
 
-    missing = set(loading["missing_keys"])
+    return model, set(loading["missing_keys"])
+
+
+def load_training_model(path: Path) -> Any:
+    """Freeze the embeddings and reject missing weights the delta cannot supply."""
+    model, missing = load_classifier(path)
+    model.get_input_embeddings().requires_grad_(False)
+    saved = {name for name, parameter in model.named_parameters() if parameter.requires_grad}
+    if missing - saved:
+        names = ", ".join(sorted(missing - saved))
+        raise ValueError(f"cross-encoder snapshot is missing weights not saved by training: {names}")
+    return model
+
+
+def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
+    """Load a complete single-logit classifier, with an optional training delta."""
+    model, missing = load_classifier(path)
     if checkpoint is not None:
         missing -= restore(model, checkpoint)
     if missing:

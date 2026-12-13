@@ -5,13 +5,14 @@ import json
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
 from barnardia.rerank.cross_encoder import pair_token_limit
 from barnardia.train.distillation import read_teacher, teacher_distribution
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 from barnardia.train.features.jqara import read_groups
 
+from .checkpoint import load_training_model
 from .data import judged_panels, load_split
 from .fit import fit, pair_batches
 from .output import publish_directory
@@ -31,7 +32,11 @@ def parser_for(prog: str | None) -> argparse.ArgumentParser:
     )
     parser.add_argument("--modes", nargs="+", choices=("supervised", "distilled"))
     parser.add_argument("--max-length", type=int, default=256)
-    parser.add_argument("--set-size", type=int, default=3, help="Target subset size for the setwise loss")
+    parser.add_argument(
+        "--set-size",
+        type=int,
+        help="Target subset size (default: at most 3 and below the training window width)",
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--batch-queries", type=int, default=4)
     parser.add_argument("--epochs", type=int, default=2)
@@ -50,8 +55,10 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         parser.error("supply --train-panel and --validation-panel together")
     if args.train_panel and ("distilled" in args.modes or args.teacher):
         parser.error("distillation currently requires --features")
-    if min(args.epochs, args.threads, args.batch_queries, args.max_length, args.set_size) < 1:
-        parser.error("epochs, threads, batch size, length and set size must be positive")
+    if min(args.epochs, args.threads, args.batch_queries, args.max_length) < 1:
+        parser.error("epochs, threads, batch size and length must be positive")
+    if args.set_size is not None and args.set_size < 1:
+        parser.error("--set-size must be positive")
     if not (0 < args.lr < float("inf") and 0 < args.teacher_weight < float("inf")):
         parser.error("learning rate and teacher weight must be positive and finite")
     if len(set(args.seeds)) != len(args.seeds):
@@ -62,8 +69,11 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         parser.error("objectives and modes must be distinct")
     torch.set_num_threads(args.threads)
     raw_splits, panels = load_inputs(args)
-    if "setwise" in args.objectives and args.set_size > raw_splits[0][2].shape[1]:
-        parser.error("--set-size cannot exceed the training window width")
+    width = raw_splits[0][2].shape[1]
+    if args.set_size is None:
+        args.set_size = min(3, width - 1)
+    if "setwise" in args.objectives and args.set_size >= width:
+        parser.error("--set-size must be smaller than the training window width")
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     teacher = (
         teacher_distribution(read_teacher(args.features, args.teacher, "train"))
@@ -71,10 +81,8 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         else None
     )
 
-    model = AutoModelForSequenceClassification.from_pretrained(args.model, local_files_only=True)
-    if model.config.num_labels != 1:
-        parser.error("training requires a single-logit classification model")
     try:
+        model = load_training_model(args.model)
         max_length = pair_token_limit(model, tokenizer, args.max_length)
     except ValueError as error:
         parser.error(str(error))

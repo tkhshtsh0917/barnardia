@@ -195,7 +195,9 @@ barnardia serve http --cross-encoder ./exported --port 8080
 
 Install the `training` extra for these commands. The training report records
 the base snapshot hash, both panel hashes, and the effective input length.
-Use `--set-size` to set the setwise objective's subset size (default 3).
+Use `--set-size` to choose a subset size smaller than the training window.
+The default is 3 for windows with at least four candidates and 2 for
+three-candidate windows.
 Export verifies the base and saves the effective input limit for local
 inference. Unexported models continue to use a default cap of 256 tokens.
 Use `--model` with export if you have moved the original snapshot.
@@ -272,10 +274,12 @@ python -m barnardia.serve.cross_encoder --model ./first-snapshot \
 Use `window_size` equal to the candidate count, up to 100, and choose a
 `top_k` no greater than the shortlist when only final-model scores should
 determine the returned results. The candidate texts go through the same
-length-bucketed, 256-token pair scoring as the benchmark. Candidates outside
-the shortlist keep their first-stage order, and ties in final scores follow
-the original candidate order. If the pool fits the shortlist, only the final
-model runs. Use `--device cpu` for a CPU-only launch.
+length-bucketed pair scoring as the benchmark. Each model uses its saved
+training input limit or the 256-token default. The server's optional
+`--max-length` overrides that choice, subject to model and tokenizer limits.
+Candidates outside the shortlist keep their first-stage order, and ties in
+final scores follow the original candidate order. If the pool fits the
+shortlist, only the final model runs. Use `--device cpu` for a CPU-only launch.
 
 The endpoint executes both stages within one HTTP request. The Rust CLI and
 the Python `Reranker` can apply a request deadline, restrict the number of

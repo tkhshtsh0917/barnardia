@@ -74,9 +74,11 @@ With `--input` or stdin, pass `query`, `candidates` with unique string IDs and
 text, and optionally `top_k`. The command returns all candidates by default.
 The result reports `Direct` provenance for each returned ID. This backend
 scores up to 1,000 candidates per request and uses the full pool directly.
-Each query–document pair uses up to 256 tokens including special tokens,
-subject to the tokenizer and model limits. The snapshot must include all
-inference weights. Schedule fields apply to the window-based backends.
+For each query–document pair, Barnardia uses the input limit saved by
+`train export-cross --training`, or defaults to 256 tokens for other snapshots.
+The limit includes special tokens and is capped by the tokenizer and model.
+The snapshot must include all inference weights. Schedule fields apply to the
+window-based backends.
 
 Pass the same model options to `barnardia serve` to load the snapshots at
 startup, or to `barnardia bench --kind local` to benchmark end-to-end ranking

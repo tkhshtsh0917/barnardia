@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 import torch
+from safetensors.torch import load_file, save_file
 from test_cross_context import run
 from test_installed_workflow import make_snapshot
 from transformers import (
@@ -80,8 +81,7 @@ def test_train_export_rank_and_benchmark(tmp_path: Path, architecture: str) -> N
     snapshot_at(model, architecture)
     length = 300 if architecture == "modernbert" else 12
 
-    cli(
-        "train",
+    arguments = (
         "cross",
         "--model",
         model,
@@ -100,6 +100,14 @@ def test_train_export_rank_and_benchmark(tmp_path: Path, architecture: str) -> N
         "--max-length",
         str(length),
     )
+    if architecture == "bert":
+        failure = run("barnardia", "train", *arguments, "--set-size", "3")
+        assert failure.returncode == 2
+        assert "--set-size must be smaller than the training window width" in failure.stderr
+        assert not trained.exists()
+
+    cli("train", *arguments)
+    assert json.loads((trained / "training.json").read_text())["set_size"] == 2
     cli("train", "export-cross", "--training", trained, "--output", exported)
     assert AutoTokenizer.from_pretrained(exported).model_max_length == length
     with patch("barnardia.rerank.scorers.score", return_value=torch.zeros(1)) as score:
@@ -110,6 +118,52 @@ def test_train_export_rank_and_benchmark(tmp_path: Path, architecture: str) -> N
     cli("bench", "--kind", "local", "--cross-encoder", exported, "--output", reports, validation)
     row = json.loads((reports / "validation.json").read_text())["rows"][0]
     assert row["result"]["ids"] == result["ids"]
+
+
+def test_training_rejects_missing_frozen_weights_and_can_initialize_head(tmp_path: Path) -> None:
+    model, trained, exported = [tmp_path / name for name in ("model", "run", "export")]
+    train, validation = tmp_path / "train.jsonl", tmp_path / "validation.jsonl"
+    write_panel(train, "training query")
+    write_panel(validation, "validation query")
+    snapshot_at(model, "bert")
+    arguments = (
+        "barnardia",
+        "train",
+        "cross",
+        "--model",
+        model,
+        "--train-panel",
+        train,
+        "--validation-panel",
+        validation,
+        "--output",
+        trained,
+        "--objectives",
+        "listwise",
+        "--epochs",
+        "1",
+        "--seeds",
+        "42",
+    )
+
+    snapshot = model / "model.safetensors"
+    embedding = "bert.embeddings.word_embeddings.weight"
+    weights = load_file(snapshot)
+    staged = tmp_path / "staged.safetensors"
+    save_file({key: value for key, value in weights.items() if key != embedding}, staged)
+    staged.replace(snapshot)
+
+    failure = run(*arguments)
+    assert failure.returncode == 2
+    assert "missing weights not saved by training" in failure.stderr
+    assert embedding in failure.stderr
+    assert not trained.exists()
+
+    save_file({key: value for key, value in weights.items() if not key.startswith("classifier.")}, staged)
+    staged.replace(snapshot)
+    cli(*arguments[1:])
+    cli("train", "export-cross", "--training", trained, "--output", exported)
+    assert load_file(exported / "model.safetensors").keys() == weights.keys()
 
 
 def test_output_is_retryable_and_never_overwrites(tmp_path: Path) -> None:

@@ -4,10 +4,11 @@ import time
 
 import torch
 from torch.nn.functional import kl_div, log_softmax
-from transformers import AutoModelForSequenceClassification
 
 from barnardia.bench.metrics import means, query_metrics
 from barnardia.train.objectives import listwise_loss, setwise_loss
+
+from .checkpoint import load_training_model
 
 
 def pair_batches(split, tokenizer, max_length):
@@ -52,8 +53,7 @@ def validate(model, tokenizer, valid, batch_size):
 def fit(args, tokenizer, train, valid, objective, teacher, seed, directory):
     started = time.monotonic()
     torch.manual_seed(seed)
-    model = AutoModelForSequenceClassification.from_pretrained(args.model, local_files_only=True)
-    model.get_input_embeddings().requires_grad_(False)
+    model = load_training_model(args.model)
     parameters = {name: parameter for name, parameter in model.named_parameters() if parameter.requires_grad}
     optimizer = torch.optim.AdamW(parameters.values(), lr=args.lr)
     encoded, labels = train
