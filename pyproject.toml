@@ -56,6 +56,7 @@ module-name = "barnardia._rust"
 include = [
     { path = "tests/**/*.py", format = "sdist" },
     { path = "examples/encoder/*.py", format = "sdist" },
+    { path = "examples/benchmark_compare.py", format = "sdist" },
     { path = "examples/*.json", format = "sdist" },
 ]
 

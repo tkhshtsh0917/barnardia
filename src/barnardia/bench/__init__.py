@@ -39,10 +39,15 @@ def main(argv):
     dispatch = argparse.ArgumentParser(prog="barnardia bench", add_help=False, allow_abbrev=False)
     dispatch.add_argument(
         "--kind",
-        choices=("endpoint", "local", "embedding", "cross"),
-        help="Scheduled endpoint/local inference or local embedding/cross scoring",
+        choices=("endpoint", "local", "embedding", "cross", "compare"),
+        help="Run a benchmark or compare existing reports",
     )
     args, _ = dispatch.parse_known_args(argv)
+    if args.kind == "compare":
+        from .compare import main as compare
+
+        compare(argv)
+        return
     if args.kind in ("endpoint", "local"):
         from .scheduled import main as scheduled
 
@@ -52,7 +57,7 @@ def main(argv):
         if "--help" in argv or "-h" in argv:
             dispatch.print_help()
             return
-        dispatch.error("choose --kind endpoint, local, embedding or cross")
+        dispatch.error("choose --kind endpoint, local, embedding, cross or compare")
 
     from barnardia.bench.models import main as benchmark
 

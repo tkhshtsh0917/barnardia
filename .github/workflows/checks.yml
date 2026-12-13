@@ -116,6 +116,14 @@ jobs:
           "$venv/bin/barnardia" --help
           "$venv/bin/barnardia" rerank --help
           "$venv/bin/barnardia" --version
+          "$venv/bin/python" examples/benchmark_compare.py "$RUNNER_TEMP/comparison-example"
+          "$venv/bin/barnardia" bench --kind compare \
+            --baseline "$RUNNER_TEMP/comparison-example/baseline.json" \
+            --candidate "$RUNNER_TEMP/comparison-example/candidate.json" \
+            "$RUNNER_TEMP/comparison-example/questions.jsonl" \
+            --output "$RUNNER_TEMP/comparison-example/result.json"
+          "$venv/bin/python" -c 'import json, sys; assert json.load(open(sys.argv[1]))["paired_ndcg"]["wins"] == 1' \
+            "$RUNNER_TEMP/comparison-example/result.json"
       - name: Install test extras
         working-directory: ${{ runner.temp }}
         run: |

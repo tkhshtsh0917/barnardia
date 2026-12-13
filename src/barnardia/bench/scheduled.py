@@ -16,6 +16,7 @@ from barnardia.rerank.backend import (
 from barnardia.train.features.panels import load_panel
 
 from . import latency_ms
+from .artifacts import cross_pairs
 
 
 def main(argv):
@@ -34,15 +35,19 @@ def main(argv):
     options = {} if args.cross_encoder else schedule_options(args)
     if args.cross_encoder:
         from barnardia.rerank.local_cross import load_cross_encoder
+        from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
         run = load_cross_encoder(args)
+        snapshots = {"model_sha256": snapshot_digest(args.cross_encoder)}
+        if args.final_model:
+            snapshots["final_model_sha256"] = snapshot_digest(args.final_model)
     elif args.head:
         run = LocalBackend(args.head, args.encoder)
     else:
         client = endpoint(args.base_url, args.model)
 
         def run(request):
-            return client.rerank(request)["result"]
+            return client.rerank(request)
 
     args.output.mkdir(parents=True, exist_ok=True)
     for panel in args.panels:
@@ -58,17 +63,21 @@ def main(argv):
         for query in queries:
             request = ranking_request(query, options)
             start = time.perf_counter()
-            result = run(request)
+            response = run(request)
             seconds = time.perf_counter() - start
+            result = response if args.kind == "local" else response["result"]
             qrels = [(doc["id"], float(doc["gain"] or 0)) for doc in query["candidates"]]
-            rows.append(
-                {
-                    "id": query["id"],
-                    "seconds": seconds,
-                    "result": result,
-                    "ndcg_at_10": ndcg_at_k(result["ids"], qrels, 10),
-                }
-            )
+            row = {
+                "id": query["id"],
+                "seconds": seconds,
+                "result": result,
+                "ndcg_at_10": ndcg_at_k(result["ids"], qrels, 10),
+            }
+            if args.kind == "endpoint" and response.get("usage_summary", {}).get("available"):
+                row["usage_summary"] = response["usage_summary"]
+            if args.cross_encoder:
+                row["scored_pairs"] = cross_pairs(len(query["candidates"]), args.shortlist)
+            rows.append(row)
 
         scores = [row["ndcg_at_10"] for row in rows if row["ndcg_at_10"] is not None]
         summary = {
@@ -82,6 +91,7 @@ def main(argv):
             "panel_sha256": digest,
             "schedule": options,
             "kind": args.kind,
+            "timing_scope": "ranking_request",
             "rows": rows,
             "summary": summary,
         }
@@ -92,6 +102,7 @@ def main(argv):
                 shortlist=args.shortlist,
                 device=args.device or "cpu",
                 warmup_queries=min(5, len(queries)),
+                **snapshots,
             )
 
         with dest.open("x") as stream:

@@ -10,7 +10,10 @@ import torch
 
 from barnardia.rerank.scorers import Scorer, cascade_scorer, cross_scorer, embedding_scorer
 from barnardia.train.encoders.embedding.encoder import EncoderConfig
+from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 from barnardia.train.features.panels import load_panel
+
+from .artifacts import cross_pairs
 
 
 def score_panel(rows: list[dict[str, Any]], digest: str, scorer: Scorer) -> dict[str, Any]:
@@ -80,6 +83,21 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     if args.final_model is not None:
         scorer = cascade_scorer(scorer, cross_scorer(args.final_model, args.device), args.shortlist)
 
+    metadata = {
+        "kind": args.kind,
+        "device": args.device,
+        "model_id": args.model.name,
+        "torch": torch.__version__,
+    }
+    if args.kind == "cross":
+        metadata.update(model_sha256=snapshot_digest(args.model), timing_scope="local_scores")
+    if args.final_model is not None:
+        metadata.update(
+            final_model_id=args.final_model.name,
+            final_model_sha256=snapshot_digest(args.final_model),
+            shortlist=args.shortlist,
+        )
+
     for path in args.panels:
         panel, digest = load_panel(path)
         dest = args.output / f"{path.stem}.json"
@@ -87,13 +105,13 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             raise FileExistsError(dest)
 
         result = score_panel(panel, digest, scorer)
-        result.update(device=args.device, model_id=args.model.name, torch=torch.__version__)
+        result.update(metadata)
+        if args.kind == "cross":
+            for row in result["rows"]:
+                row["scored_pairs"] = cross_pairs(len(row["ids"]), args.shortlist)
         if summarize is not None:
             result["summary"] = summarize(panel, result)
             print(json.dumps(result["summary"], allow_nan=False))
-        if args.final_model is not None:
-            result.update(final_model_id=args.final_model.name, shortlist=args.shortlist)
-
         with dest.open("x") as file:
             json.dump(result, file, allow_nan=False)
         print(f"{path.stem}: {len(panel)} queries", flush=True)

@@ -128,6 +128,46 @@ control and TLS boundary.
 
 ## Train and benchmark
 
+### Compare saved benchmark reports
+
+Run two benchmarks on the same JSONL panel, then compare their saved reports.
+The comparison runs offline and uses the standard installation.
+
+```shell
+python examples/benchmark_compare.py sample
+uvx barnardia bench --kind compare --baseline sample/baseline.json \
+  --candidate sample/candidate.json sample/questions.jsonl --output sample/comparison.json
+```
+
+Run the first command from the repository checkout to create the synthetic
+reports. The candidate wins the one question in this example. For a real
+comparison, use a frozen panel and the reports from your own runs.
+
+The reports must match the panel fingerprint and question order. Full-score
+reports must also match candidate order. Use `--baseline-method` or
+`--candidate-method` to select a score field when a report contains multiple
+methods. Set `--cutoff` to the same depth or a smaller depth when comparing
+truncated ranked results. The default cutoff is 10.
+
+The output includes nDCG, MRR, recall of known positives, hit rate, and the
+fraction of returned results with judgments. An incomplete response is
+measured using the ranking actually returned and is counted separately from
+complete responses. Questions with zero judged positives have no ranking
+score and are excluded from the paired nDCG estimate.
+
+For a cascade with full scores, the comparison can recover the shortlist
+from its ordered scores. For truncated local cascade results, supply an
+independent first-stage score report with `--baseline-first` or
+`--candidate-first`. With binary judgments for every candidate and a
+shortlist at least as large as the cutoff, the comparison splits the nDCG
+shortfall into loss at the first stage, choice of the top results, and order
+within those results. The summary also includes question-level wins, ties
+and losses, a paired bootstrap interval, and the original timing metadata.
+Latency comparisons are meaningful for runs measured under the same conditions.
+Token usage, when present, is a lower bound with explicit unknown counts.
+
+### Train and produce reports
+
 ```sh
 uvx --from 'barnardia[training]' barnardia train --features ./features --output ./heads
 uvx --from 'barnardia[training]' barnardia bench --kind local --head ./heads/listwise-attention-42.pt \
