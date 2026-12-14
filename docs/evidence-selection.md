@@ -153,7 +153,9 @@ from barnardia.evidence.extraction import extract_evidence
 candidates = [{"id": "a", "text": "Open daily. Entry is free."}]
 result = {"ids": ["a"]}
 citations = extract_evidence(
-    candidates, result["ids"], ["When?", "How much?"],
+    candidates,
+    result["ids"],
+    ["When?", "How much?"],
     lambda intents, passages: [[0.9, 0.1], [0.2, 0.8]],
     threshold=0.5,
 )

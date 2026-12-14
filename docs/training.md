@@ -505,3 +505,59 @@ alongside the feature order and reader configuration. Compare one removal
 against dropping the last passage and keeping the entire panel. These
 effects may change with citation positions, reader choice and other passages.
 They do not estimate the result of removing multiple passages together.
+
+## Train a joint finalist and evidence head
+
+The experimental Python interface uses a frozen, single-logit cross-encoder
+with a fast tokenizer and a first-token representation. Provide a panel of
+1 to 16 nonblank candidates, explicit intents, binary support for each
+intent and candidate, and binary retention labels for each intent and
+sentence. The encoder rejects overlong pairs. Split them upstream and keep
+a mapping to the original source if needed.
+
+```python
+from pathlib import Path
+
+import torch
+from barnardia.evidence.extraction import ranked_passages
+from barnardia.rerank.evidence import EvidenceRanker, save_evidence_head
+from barnardia.train.encoders.cross.evidence_features import EvidenceEncoder
+from barnardia.train.encoders.cross.evidence_head import EvidenceHead, evidence_loss
+
+snapshot = Path("local-model")
+encoder = EvidenceEncoder(snapshot, max_length=256)
+candidates = [{"id": "a", "text": "Open daily. Entry is free."}, {"id": "b", "text": "Closed for repairs."}]
+intents = ("What does entry cost?", "Are there repairs?")
+panel = ranked_passages(candidates, ["a", "b"])
+features = encoder(intents, panel)
+support = torch.tensor([[1, 0], [0, 1]])
+retention = torch.tensor([[0, 1, 0], [0, 0, 1]])
+
+head = EvidenceHead(features.documents.size(-1))
+optimizer = torch.optim.AdamW(head.parameters(), lr=0.001)
+optimizer.zero_grad()
+loss = evidence_loss(head(features), support, retention, size=1)
+loss.backward()
+optimizer.step()
+
+path = Path("evidence.pt")
+save_evidence_head(path, head, snapshot, max_length=encoder.limit, threshold=0.5)
+ranker = EvidenceRanker(snapshot, path)
+result = ranker.rerank(intents, candidates, top_k=1)
+print(result.ids, result.citations)
+```
+
+This illustrates one update. Use many panels and choose the retention
+threshold on separate validation data. Sentence columns run through
+`passage.spans` in candidate order. Label every cell, including absent
+intents. Cache features only for the exact same inputs and snapshot.
+
+The head shares a projection across first-token and mean sentence states.
+It combines per-intent document logits by log-sum-exp. The three weights
+control listwise relevance, negative log mass of the size-k subsets
+covering the most intents, and binary sentence loss. All optimal subsets
+share credit. The set loss enumerates combinations during training.
+Inference sorts document logits and unions sentence hits, so test coverage
+and reader accuracy separately. Two intents require twice the pair count
+of a single combined question. The saved head checks the snapshot digest
+on reload. The CLI and default ranking policies are unchanged.

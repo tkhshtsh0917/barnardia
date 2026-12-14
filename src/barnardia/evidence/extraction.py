@@ -44,7 +44,8 @@ def sentence_spans(text: str) -> tuple[Span, ...]:
     return tuple(spans)
 
 
-def _passages(candidates: Sequence[Mapping[str, str]], ids: Sequence[str]) -> tuple[Passage, ...]:
+def ranked_passages(candidates: Sequence[Mapping[str, str]], ids: Sequence[str]) -> tuple[Passage, ...]:
+    """Align original documents with unique ranked IDs before sentence scoring."""
     sources = {}
     for candidate in candidates:
         key, text = candidate.get("id"), candidate.get("text")
@@ -102,7 +103,7 @@ def extract_evidence(
     if not _probability(threshold) or threshold == 0 or type(neighbors) is not int or neighbors < 0:
         raise ValueError("expected a threshold in (0, 1] and a nonnegative neighbor count")
 
-    passages = _passages(candidates, ranked_ids)
+    passages = ranked_passages(candidates, ranked_ids)
     width = sum(len(p.spans) for p in passages)
     if not width:
         return ()
