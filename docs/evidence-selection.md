@@ -576,3 +576,19 @@ Use finite padding for the feature inputs. After training, call
 `choose_pair_option` with one unpadded logit vector. It keeps option
 zero unless another option beats it by more than the specified margin.
 Calibrate the margin on separate queries before testing.
+
+### Check what a retry preserved
+
+Once both answers cite the same eligible passage, apply
+`barnardia.evidence.consistency.consistent_reread` as an additional
+filter. Pass an extractor returning `AnswerFacts` with normalized
+values and qualifiers. Include units and field names so that an
+amount, a deadline and a count cannot match by accident. Mark negation
+and exceptions with enough detail to distinguish their scope.
+
+The second answer must preserve the first answer's values, use only
+values in the source and retain the source's qualifiers. Set
+`require_quote=True` to require a literal substring as well.
+If the extractor detects no facts, the value and qualifier checks can
+pass even for an irrelevant answer. Check relevance and abstention
+separately. A true result alone does not justify a citation.
