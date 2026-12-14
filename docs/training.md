@@ -650,3 +650,12 @@ Each query has equal weight and must contain at least two distinct gains.
 Both losses ignore ties and use quadratic space in the window width.
 Use aligned raw teacher logits for MarginMSE and audit teacher reversals
 before training. These functions do not change the CLI objectives.
+
+### Average repeated training runs
+
+Use `barnardia.train.averaging.average_weights([first, second])` with CPU
+dictionaries of floating parameters trained from the same initialization.
+Load the returned dictionary into the matching module with strict key checks.
+Verify the base revision and tokenizer separately. Keep buffers and optimizer
+state out of the average. Evaluate the merged model on held-out queries before
+deploying it. The merged model needs only one forward pass.
