@@ -549,3 +549,30 @@ zero-based positions in input order.
 Keep the first occurrence of each pair before evaluating alternatives,
 for example with `tuple(dict.fromkeys(options))`. The baseline is
 available for comparison but can still lose the final selection.
+
+### Learn when to change the pair
+
+Use `barnardia.train.pair_router.PairRouter` to compare the distinct
+options. Keep the original pair first. For each option, supply the same
+features at training and prediction time, such as the drop in prior
+score, the support for each question, and overlap between passages.
+
+```python
+import torch
+from barnardia.train.evidence_pairs import accepted_pair_loss
+from barnardia.train.pair_router import PairRouter, choose_pair_option
+
+features = torch.tensor([[[0.0, 0.3], [1.2, 0.9]]])
+accepted = torch.tensor([[False, True]])
+router = PairRouter(width=2)
+loss = accepted_pair_loss(router(features), accepted)
+loss.backward()
+```
+
+Label every equally good pair as accepted. Queries where all choices
+tie have zero selection loss. If you pad the batch, set padded logits
+to negative infinity and padded labels to false before computing loss.
+Use finite padding for the feature inputs. After training, call
+`choose_pair_option` with one unpadded logit vector. It keeps option
+zero unless another option beats it by more than the specified margin.
+Calibrate the margin on separate queries before testing.
