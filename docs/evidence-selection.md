@@ -319,3 +319,25 @@ actions before calling `reader_utility_loss`. For questions where only
 a combination suffices, omit the singleton-based term. Keep unanswerable
 questions separate and measure correct abstention. Do not reuse singleton
 probabilities after changing the reader, prompt or passage text.
+
+### Select the final two documents
+
+Use `select_evidence_pair` for a panel of 2–16 finalists. It evaluates
+all pairs at once and returns their zero-based positions in input order.
+It does not rewrite the baseline ranking or assign a relevance probability
+to each document. Supply the trained head and the same feature schema,
+normalization, model revision and document preparation used in training.
+
+```python
+from barnardia.rerank.utility import select_evidence_pair
+
+
+def final_context(trained_head, features, candidates):
+    if len(candidates) != features.size(0):
+        raise ValueError("one feature row is required per candidate")
+    left, right = select_evidence_pair(trained_head, features)
+    return [candidates[left], candidates[right]]
+```
+
+Exact ties prefer earlier inputs. Validate pair selection, answer accuracy
+and abstention for each reader before enabling the policy in a deployment.

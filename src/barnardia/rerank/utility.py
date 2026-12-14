@@ -1,0 +1,35 @@
+"""Choose two finalists using the joint value of their evidence."""
+
+from __future__ import annotations
+
+import torch
+
+from barnardia.train.set_utility import EvidenceSetValue
+
+
+@torch.inference_mode()
+def select_evidence_pair(model: EvidenceSetValue, features: torch.Tensor) -> tuple[int, int]:
+    """Return zero-based indices of the highest-value pair, in input order.
+
+    Args:
+        model: A trained utility head on the same device as the features.
+        features: A [documents, features] matrix in the training feature schema.
+
+    Returns:
+        Two input positions. Exact ties favor the lexicographically first
+        pair. Original scores and the order of other documents are unaffected.
+
+    Raises:
+        ValueError: If the panel is outside the supported range or malformed.
+    """
+    if features.ndim != 2 or not 2 <= features.size(0) <= 16:
+        raise ValueError("expected a panel of 2 to 16 documents")
+
+    count = features.size(0)
+    pairs = torch.triu_indices(count, count, offset=1, device=features.device).T
+    masks = torch.zeros((len(pairs), count), dtype=torch.bool, device=features.device)
+    masks.scatter_(1, pairs, True)
+
+    values, _ = model(features.unsqueeze(0), masks)
+    left, right = pairs[values[0].argmax()].tolist()
+    return left, right
