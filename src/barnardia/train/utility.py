@@ -41,3 +41,45 @@ def reader_utility_loss(
     if not loss.isfinite():
         raise ValueError("nonfinite expected utility loss")
     return loss
+
+
+def observed_utility_loss(
+    logits: torch.Tensor,
+    rewards: torch.Tensor,
+    observed: torch.Tensor,
+    *,
+    reference: torch.Tensor,
+    penalty: float,
+) -> torch.Tensor:
+    """Compare measured alternatives within a larger action space.
+
+    Supply matching [queries, actions] matrices and a boolean observation
+    mask. Both policies are conditioned on each row's measured actions.
+    Every query must have at least two such actions and gets equal weight.
+    Unmeasured rewards may be NaN. They receive no probability or gradient.
+
+    This conditional objective cannot infer the value of unseen actions.
+    Combine it with a supervised loss over the full panel when possible.
+    """
+    if (
+        logits.ndim != 2
+        or not logits.numel()
+        or observed.dtype != torch.bool
+        or any(t.shape != logits.shape or t.device != logits.device for t in (rewards, observed, reference))
+    ):
+        raise ValueError("expected aligned matrices and a boolean observation mask")
+
+    counts = observed.sum(dim=1)
+    if (counts < 2).any():
+        raise ValueError("expected at least two measured actions per query")
+
+    # Group equal lengths so masked-out entries never enter either softmax.
+    losses = []
+    for width in counts.unique().tolist():
+        rows = counts == width
+        selected = observed[rows]
+        scores, targets, prior = (t[rows][selected].reshape(-1, width) for t in (logits, rewards, reference))
+        loss = reader_utility_loss(scores, targets, reference=prior, penalty=penalty)
+        losses.append(loss * scores.size(0))
+
+    return torch.stack(losses).sum() / logits.size(0)

@@ -349,3 +349,16 @@ logit scale and candidate construction as in training. A head trained on
 one positive pair and one distractor may behave poorly on a large panel
 where many pairs contain no relevant document. Include such pairs in
 training when they can occur in deployment.
+
+### Train on a sample of pairs
+
+A panel of 16 documents contains 120 pairs. If you evaluate only a subset
+with the reader, use `barnardia.train.utility.observed_utility_loss`.
+Give each query a boolean mask over pairs in the same order as the logits,
+rewards and reference logits. Mark at least two measured pairs per query.
+You can leave the other rewards as NaN. Include pairs missing one or both
+required sources, and score incorrect citations and abstentions separately.
+
+The loss compares only measured alternatives and gives each query equal
+weight. It provides no gradient for the other pairs. Keep a supervised
+objective over the full panel to learn how to rank those alternatives.
