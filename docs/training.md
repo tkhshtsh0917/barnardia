@@ -440,3 +440,25 @@ distillation_loss = listwise_loss(student_logits, target)
 Combine this term with supervised loss only on training panels. A single
 student can learn the teacher's preferences but does not guarantee the
 teacher's first result.
+
+### Fit an evidence policy from reader outputs
+
+When you can enumerate a small set of choices, run the same frozen reader
+on each choice. For example, compare a fixed shortlist with a shorter set
+selected by intent. Deduplicate identical ordered lists before scoring.
+Keep missing-evidence questions in the data. Check each answer against its
+source and distinguish correct abstention from a missed answer.
+
+```python
+from barnardia.train.utility import reader_utility_loss
+
+loss = reader_utility_loss(policy_logits, observed_rewards, reference=frozen_logits, penalty=0.08)
+loss.backward()
+```
+
+Each tensor has shape `[queries, choices]`. The objective sums over all
+choices, maximizing expected reward with a forward KL penalty from the
+current policy to the frozen reference. Group rows by choice count or
+evaluate each row separately. Do not pad with fabricated rewards. Only
+policy logits receive gradients. Hold out both queries and documents for
+evaluation, and check whether gains transfer to another reader.
