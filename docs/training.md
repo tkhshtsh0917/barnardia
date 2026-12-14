@@ -609,3 +609,34 @@ restored = EvidenceRanker(output_dir / "encoder", output_dir / "head.pt")
 Use a new output directory. Export saves the updated tokenizer and model
 with a head bound to their digest. A head for the original snapshot cannot
 be silently reused with the updated weights.
+
+### Learn a reader context policy
+
+Use `barnardia.train.reader_policy.fit_reader_policy` to choose among
+alternative contexts such as selected sentences, their neighbors and the
+full finalists. For each training query, deduplicate identical reader
+inputs and obtain a reward for every remaining action. Retain the mapping
+from feature rows to actions. Missing measurements cannot stand in for
+negative feedback.
+
+```python
+import torch
+
+from barnardia.train.reader_policy import fit_reader_policy
+
+# Action features here are normalized length and estimated support.
+panels = [
+    (torch.tensor([[0.3, 0.2], [0.7, 0.9]]), torch.tensor([0.0, 1.0])),
+    (torch.tensor([[0.2, 0.8], [0.6, 0.5], [0.9, 0.4]]), torch.tensor([1.0, 0.5, 0.0])),
+]
+policy = fit_reader_policy(panels, penalty=0.05)
+new_actions = torch.tensor([[0.4, 0.8], [0.8, 0.4]])
+choice = policy(new_actions).argmax().item()
+```
+
+The CPU policy maximizes expected measured reward with a KL penalty
+toward a uniform reference. Only use features available before generation.
+Keep reader outputs, gold evidence and answer keys out of the features.
+Save the feature specification and action order with the state dict.
+Evaluate against each fixed action on separate queries. This trains the
+context selector while leaving the reader and ranking model unchanged.
