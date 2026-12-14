@@ -362,3 +362,30 @@ required sources, and score incorrect citations and abstentions separately.
 The loss compares only measured alternatives and gives each query equal
 weight. It provides no gradient for the other pairs. Keep a supervised
 objective over the full panel to learn how to rank those alternatives.
+
+### Update a sequential selector from prefix rewards
+
+For a policy that selects documents without replacement, measure the
+reader after each selection. Keep a frozen reference and evaluate its own
+greedy prefixes once per query. The two utilities in
+`barnardia.train.prefix_policy` support this step of
+[RRPO](https://aclanthology.org/2026.acl-long.1406/).
+
+1. Save the sampled positions and the exact logits used to sample them.
+   Keep document columns in the original panel order.
+2. Call `prefix_advantages(rewards, baseline)` with one reward per sampled
+   prefix and the greedy reference rewards at matching lengths. The
+   terminal value is zero. Normalize the returned advantages over the
+   training batch if needed.
+3. Recompute current and frozen reference logits on the **sampled**
+   histories. Only the baseline uses the reference's own greedy histories.
+   Use `clipped_rerank_loss(logits, actions, advantages, rollout=old,
+   reference=frozen)` for each update. Previously selected positions are
+   excluded automatically. Use finite scores before masking.
+4. Sample again after the update cycle. Compare with the unchanged
+   sequential policy using the same decoding order and reader.
+
+These functions do not generate trajectories, grade answers or implement
+a particular reader reward. Sampling and evaluation must agree on which
+documents can be chosen. A policy with extra filters such as a changing
+shortlist needs a matching support mask and is outside this interface.
