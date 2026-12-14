@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import torch
 
 from barnardia.train.set_utility import EvidenceSetValue
@@ -45,3 +47,26 @@ def select_evidence_pair(
 
     left, right = pairs[scores.argmax()].tolist()
     return left, right
+
+
+def order_evidence_pair(affinity: torch.Tensor) -> tuple[int, int]:
+    """Match two selected passages to two questions in presentation order.
+
+    Supply a finite floating-point matrix [questions, passages] of shape
+    [2, 2]. Each entry measures support for one question, for example
+    lexical coverage or a cross-encoder score. Returns the permutation
+    maximizing total affinity, preserving input order on ties.
+
+    This only orders the supplied pair. It does not certify that either
+    question is answerable or that different passages are required.
+    """
+    if affinity.shape != (2, 2) or not affinity.is_floating_point() or not affinity.isfinite().all():
+        raise ValueError("expected a finite 2 by 2 affinity matrix")
+
+    (first, second), (third, fourth) = affinity.tolist()
+    swapped, original = second + third, first + fourth
+    if swapped == original:
+        # Double precision can hide small advantages or overflow both totals.
+        swapped = Fraction(second) + Fraction(third)
+        original = Fraction(first) + Fraction(fourth)
+    return (1, 0) if swapped > original else (0, 1)

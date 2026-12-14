@@ -389,3 +389,27 @@ These functions do not generate trajectories, grade answers or implement
 a particular reader reward. Sampling and evaluation must agree on which
 documents can be chosen. A policy with extra filters such as a changing
 shortlist needs a matching support mask and is outside this interface.
+
+### Present two passages in question order
+
+When the query has two explicit parts, match the selected passages to
+those parts before building the reader prompt. This uses a separate
+support matrix and leaves the relevance ranking unchanged.
+
+```python
+import torch
+
+from barnardia.rerank.utility import order_evidence_pair
+
+# Rows are questions. Columns are the two selected passages.
+support = torch.tensor([[0.1, 0.8], [0.9, 0.2]])
+order = order_evidence_pair(support)
+assert order == (1, 0)
+```
+
+The order maximizes the sum of assigned scores. Exact ties preserve the
+input order. Use comparable affinities, such as the fraction of each
+question's character bigrams found in the passage. Keep a mapping from
+prompt positions to source IDs for citation checks. Assignment does not
+test whether the evidence is sufficient. Evaluate missing evidence and
+reversed questions separately before enabling this option.
