@@ -240,3 +240,25 @@ between mean and maximum shortfall per action. This balances readers with
 different baseline accuracy. The result still depends on the selected
 readers and observed actions. Use separate evaluation questions and report
 quality and input cost per reader.
+
+### Measure marginal utility with complete panels
+
+Measure a frozen reader on every subset of a small panel, including the
+empty context. Use a stable document order within each subset. In mask
+order, the two-document panel is empty, A, B, then A and B together.
+
+```python
+import torch
+
+from barnardia.train.coalitions import exact_shapley
+
+# Only the combination answers the question.
+values = exact_shapley(torch.tensor([0.0, 0.0, 0.0, 1.0]))
+torch.testing.assert_close(values, torch.tensor([0.5, 0.5]))
+```
+
+These contributions attribute the full reward relative to the empty
+baseline. Redundant and complementary documents can have identical
+individual contributions. Keep the subset rewards for learning interactions.
+The cost doubles with each new document. Never fill missing outcomes with
+zero or use evaluation answers to select documents at inference time.
