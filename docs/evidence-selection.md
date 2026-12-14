@@ -462,3 +462,17 @@ After training, apply sigmoid to the logits, then use the resulting rows
 with `match_intents`. Each score uses the other passages for that question.
 Remove invalid sources before scoring and map positions back to source IDs.
 Tune the threshold on separate panels of the same size and difficulty.
+
+### Compare answering with abstaining
+
+Use `barnardia.train.answer_rewards.answer_action_rewards` on **labeled
+training proposals** to build a reward matrix. Column zero means abstain,
+column one means return the proposed answer. Score each question separately.
+A valid citation alone is insufficient. Check that the passage supports
+the answer, that important conditions are present and that facts such as
+negation and numbers are preserved. Use version metadata when available.
+
+Use the matrix as the target for `reader_utility_loss` with policy logits
+in the same action order. The policy inputs must be available at serving
+time. Keep reference labels out of inference. Measure false answers on
+missing evidence and lost correct answers on complete panels separately.
