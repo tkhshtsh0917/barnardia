@@ -501,3 +501,26 @@ Calibrate both cutoffs on held-out data. Each pending pair consumes one
 additional reader call if executed. Apply the remaining time and token
 budget before dispatch. Keep the abstention if the reader cannot answer
 from the single passage. Never attach its ID to the previous answer.
+
+### Train presentation and acceptance together
+
+Use `barnardia.train.joint_utility.joint_reader_loss` when every proposed
+presentation has a recorded reader response. A presentation is an ordered
+set of passages. Compute one logit per presentation from information
+available **before** generation. Use the generated response only to
+score the two decisions for each question, abstain and answer.
+
+For example, compare two sets in both orders. This gives four presentation
+logits per query. With two questions, the decision logits have shape
+`[batch, 4, 2, 2]`. Use `answer_action_rewards` to label the decisions.
+For a missing answer, give both decisions the abstention reward and fix
+both decision distributions to the same constant. Never impute an
+unobserved presentation as an abstention.
+
+The objective adds the evidence reward to the mean expected answer
+reward. Set the evidence reward to zero for an answer-only control.
+For independently answerable questions, one option is to average
+`fixed_set_udcg` over questions and reuse the set value for both orders.
+Estimate each singleton with the same reader. Only the answer outcomes
+can distinguish the two orders in this setup. Use held-out queries to
+check both correct answers and unnecessary abstentions.
