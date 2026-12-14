@@ -536,3 +536,16 @@ the prior remains eligible. The combined score chooses among them.
 The default is unrestricted. Zero preserves the best prior sum and lets
 the correction break ties. Choose the limit on held-out data in the
 scorer's own units. Recheck it after changing score scales.
+
+### Retain the uncorrected pair
+
+Use `barnardia.rerank.utility.evidence_pair_options` with a residual
+head to compare several correction strengths in one forward pass.
+Position zero holds the two highest individual priors, including when
+the full correction would remove both. Positions 1 through 4 use
+25%, 50%, 75% and 100% of the correction by default. Each pair uses
+zero-based positions in input order.
+
+Keep the first occurrence of each pair before evaluating alternatives,
+for example with `tuple(dict.fromkeys(options))`. The baseline is
+available for comparison but can still lose the final selection.
