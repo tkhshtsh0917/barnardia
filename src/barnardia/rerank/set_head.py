@@ -10,6 +10,7 @@ from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
 MAX_CANDIDATES = 16
 FORMAT = "barnardia.set-head.v1"
+ANCHORED_FORMAT = "barnardia.anchored-set-head.v1"
 
 
 class SetHead(nn.Module):
@@ -32,21 +33,57 @@ class SetHead(nn.Module):
         return features[..., -1] + self.head(self.norm(h + context)).squeeze(-1)
 
 
-def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> SetHead:
+class AnchoredSetHead(nn.Module):
+    """Keep the anchor winner and rank the remaining panel independently."""
+
+    def __init__(self, anchor: SetHead, tail: SetHead) -> None:
+        super().__init__()
+        self.anchor = anchor
+        self.tail = tail
+
+    @staticmethod
+    def remaining(scores: torch.Tensor) -> torch.Tensor:
+        """Return indices in input order after removing the first maximum per row."""
+        if not scores.isfinite().all():
+            raise ValueError("nonfinite anchor scores")
+
+        indices = torch.arange(scores.size(1) - 1, device=scores.device)
+        return indices + (indices >= scores.argmax(dim=1, keepdim=True)).long()
+
+    def forward(self, features: torch.Tensor) -> torch.Tensor:
+        """Return ordinal scores, assigning the highest rank to the frozen winner."""
+        scores = self.anchor(features)
+        keep = self.remaining(scores)
+        result = torch.full_like(scores, scores.size(1))
+        if not keep.size(1):
+            return result
+
+        rest = features.gather(1, keep.unsqueeze(-1).expand(-1, -1, features.size(-1)))
+        refined = self.tail(rest)
+        if not refined.isfinite().all():
+            raise ValueError("nonfinite tail scores")
+
+        order = keep.gather(1, refined.argsort(dim=1, descending=True, stable=True))
+        ranks = torch.arange(keep.size(1), 0, -1, device=scores.device, dtype=scores.dtype)
+        return result.scatter(1, order, ranks.expand_as(order))
+
+
+def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> SetHead | AnchoredSetHead:
     """Require the exact base snapshot, preprocessing limit and classifier geometry."""
     classifier = getattr(model, "classifier", None)
     if not isinstance(classifier, nn.Linear) or classifier.out_features != 1:
         raise ValueError("set head requires a single-output linear classifier")
 
     data = torch.load(path, weights_only=True, map_location="cpu")
-    if not isinstance(data, dict) or data.get("format") != FORMAT:
+    if not isinstance(data, dict) or data.get("format") not in (FORMAT, ANCHORED_FORMAT):
         raise ValueError("unsupported set head format")
     if type(data.get("max_length")) is not int or data["max_length"] != limit:
         raise ValueError("set head token limit mismatch")
     if data.get("model_sha256") != snapshot_digest(snapshot):
         raise ValueError("set head snapshot mismatch")
 
-    head = SetHead(classifier.in_features)
+    width = classifier.in_features
+    head = SetHead(width) if data["format"] == FORMAT else AnchoredSetHead(SetHead(width), SetHead(width))
     try:
         head.load_state_dict(data.get("state_dict"), strict=True)
     except (RuntimeError, TypeError) as error:
@@ -56,7 +93,7 @@ def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> S
     return head.eval()
 
 
-def set_scorer(model, tokenizer, head: SetHead, device: str, limit: int):
+def set_scorer(model, tokenizer, head: SetHead | AnchoredSetHead, device: str, limit: int):
     """Capture a single batch in input order, isolating hooks across requests."""
     lock = Lock()
 

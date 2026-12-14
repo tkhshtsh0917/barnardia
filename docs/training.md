@@ -395,3 +395,29 @@ When an existing excerpt is the source of truth, `extend_anchor` can expand
 its source interval with adjacent text while retaining the entire anchor.
 A reader can try this after accounting for repeated titles and other prompt
 overhead. Keep the earlier excerpt when no extension fits its token budget.
+
+## Protect the first result in a set head
+
+For a panel with shared classifier features, an optional anchored checkpoint
+runs two small heads on one cross-encoder pass. The anchor selects the first
+result, breaking ties in input order. The tail sees only the other candidates.
+Both heads must use the same snapshot, token limit and feature layout.
+This preserves the first result within the panel, including any error it made.
+It cannot recover candidates lost in an earlier window.
+
+```python
+from barnardia.rerank.set_head import ANCHORED_FORMAT, AnchoredSetHead
+from barnardia.train.objectives import setwise_loss
+
+anchor.eval().requires_grad_(False)
+keep = AnchoredSetHead.remaining(anchor(features))
+remaining = features.gather(1, keep[..., None].expand(-1, -1, features.size(-1)))
+loss = setwise_loss(tail(remaining), gains.gather(1, keep), 4)
+```
+
+Here each training row contains more than five candidates, with one gain per
+candidate. Optimize only the tail. For export, follow the set head recipe in
+[Commands](commands.md#compare-finalists-with-a-set-head) with
+`ANCHORED_FORMAT` and `AnchoredSetHead(anchor, tail).state_dict()`.
+Use the same `--set-head` flag. The anchored format emits ordinal scores
+from the panel size down to one, not logits.
