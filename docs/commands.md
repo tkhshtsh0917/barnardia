@@ -249,3 +249,24 @@ in the benchmark artifact, including numeric IDs. Scheduled endpoint and
 local modes use string IDs for ranking requests. Use identical panels, model
 snapshots, and timing modes for comparisons. The existing `evaluate` command continues
 to produce its original score files.
+
+## Stop selecting when evidence is missing
+
+After reranking, supply one row of support estimates per question or intent.
+Columns refer to the same ordered candidates in every row. These estimates
+must be in [0, 1]. Calibrate them on separate data including unanswerable
+questions. Raw ranking logits and ordinal positions are unsuitable.
+
+```python
+from barnardia.evidence.coverage import select_evidence
+
+result = select_evidence([[0.95, 0.14], [0.10, 0.35]], limit=5, threshold=0.6)
+assert result.indices == (0,)
+assert result.missing == (1,)
+```
+
+Each step maximizes the sum of qualifying scores for uncovered intents.
+One passage may cover several intents. The selector stops at the limit or
+when no passage adds coverage. Missing indices can trigger another retrieval
+or an explicit abstention. The estimates come from the caller. This helper
+does not validate facts or change the default reranking CLI.
