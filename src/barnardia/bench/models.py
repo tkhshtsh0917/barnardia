@@ -3,12 +3,13 @@
 import argparse
 import json
 import time
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 import torch
 
-from barnardia.rerank.scorers import Scorer, cascade_scorer, cross_scorer, embedding_scorer
+from barnardia.rerank.scorers import Scorer, cross_pipeline, embedding_scorer
 from barnardia.train.encoders.embedding.encoder import EncoderConfig
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 from barnardia.train.features.panels import load_panel
@@ -49,6 +50,7 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--head", type=Path, nargs="*", default=[])
     parser.add_argument("--encoder-config", type=Path, help="JSON encoder recipe for embedding benchmarks")
+    parser.add_argument("--set-head", type=Path)
     parser.add_argument("--final-model", type=Path)
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
@@ -56,6 +58,11 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     parser.add_argument("panels", type=Path, nargs="+")
     args = parser.parse_args(argv)
 
+    if args.set_head:
+        from barnardia.rerank.set_head import MAX_CANDIDATES
+
+        if args.kind != "cross" or (args.shortlist or 0) > MAX_CANDIDATES:
+            parser.error(f"--set-head requires --kind cross with at most {MAX_CANDIDATES} finalists")
     if args.kind == "cross" and (args.head or args.encoder_config):
         parser.error("--head and --encoder-config are only supported with --kind embedding")
     if (args.final_model is not None or args.shortlist is not None) and (
@@ -70,18 +77,16 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     if args.encoder_config:
         config = EncoderConfig(**json.loads(args.encoder_config.read_text()))
 
-    scorer = (
-        cross_scorer(args.model, args.device)
-        if args.kind == "cross"
-        else embedding_scorer(
+    if args.kind == "cross":
+        scorer = cross_pipeline(
             args.model,
             args.device,
-            args.head,
-            config=config,
+            final_model=args.final_model,
+            shortlist=args.shortlist,
+            set_head=args.set_head,
         )
-    )
-    if args.final_model is not None:
-        scorer = cascade_scorer(scorer, cross_scorer(args.final_model, args.device), args.shortlist)
+    else:
+        scorer = embedding_scorer(args.model, args.device, args.head, config=config)
 
     metadata = {
         "kind": args.kind,
@@ -91,6 +96,8 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     }
     if args.kind == "cross":
         metadata.update(model_sha256=snapshot_digest(args.model), timing_scope="local_scores")
+    if args.set_head:
+        metadata["set_head_sha256"] = sha256(args.set_head.read_bytes()).hexdigest()
     if args.final_model is not None:
         metadata.update(
             final_model_id=args.final_model.name,

@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -13,6 +14,8 @@ from test_serving import network_server
 from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer, RobertaConfig
 
 from barnardia.rerank.scorers import cross_scorer
+from barnardia.rerank.set_head import FORMAT, SetHead
+from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
 
 def test_cross_encoder_rejects_missing_weights_unless_restored(tmp_path):
@@ -81,7 +84,58 @@ def test_cross_encoder_reserves_padding_positions(tmp_path):
     assert result["score"].shape == (1,)
 
 
-def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
+def make_head(snapshot: Path) -> dict:
+    head = SetHead(16)
+    with torch.no_grad():
+        head.head.weight[0, 0] = 1
+    return dict(
+        format=FORMAT, max_length=32, model_sha256=snapshot_digest(snapshot), state_dict=head.state_dict()
+    )
+
+
+def test_set_head_alignment_and_validation(tmp_path):
+    make_snapshot(tmp_path)
+    config = AutoConfig.from_pretrained(tmp_path, num_labels=1, max_position_embeddings=32)
+    model = AutoModelForSequenceClassification.from_config(config).eval()
+    model.save_pretrained(tmp_path)
+
+    data = make_head(tmp_path)
+    path = tmp_path / "set.pt"
+    torch.save(data, path)
+    run = cross_scorer(tmp_path, "cpu", set_head=path)
+    docs = ["a b c", "a", "b c"]
+    actual = run("query", docs)["score"]
+    torch.testing.assert_close(run("query", docs[::-1])["score"], actual.flip(0))
+
+    tokenizer = AutoTokenizer.from_pretrained(tmp_path)
+    inputs = tokenizer(["query"] * 3, docs, padding=True, return_tensors="pt")
+    head = SetHead(16).eval()
+    head.load_state_dict(data["state_dict"])
+    with torch.inference_mode():
+        hidden = model.bert(**inputs).pooler_output
+        features = torch.cat([hidden, model(**inputs).logits], dim=1)
+        torch.testing.assert_close(actual, head(features[None])[0])
+
+    with pytest.raises(ValueError, match="16 candidates"):
+        run("query", ["a"] * 17)
+    for field, value, message in [
+        ("model_sha256", "", "snapshot"),
+        ("max_length", 31, "token limit"),
+        ("format", "v2", "format"),
+        ("state_dict", {}, "weights"),
+    ]:
+        torch.save({**data, field: value}, path)
+        with pytest.raises(ValueError, match=message):
+            cross_scorer(tmp_path, "cpu", set_head=path)
+
+    data["state_dict"]["head.bias"].fill_(float("nan"))
+    torch.save(data, path)
+    with pytest.raises(ValueError, match="nonfinite"):
+        cross_scorer(tmp_path, "cpu", set_head=path)
+
+
+@pytest.mark.parametrize("use_head", [False, True])
+def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path, use_head):
     for name in ("first", "final"):
         path = tmp_path / name
         make_snapshot(path)
@@ -97,6 +151,11 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
         "--shortlist",
         "2",
     ]
+    if use_head:
+        path = tmp_path / "set.pt"
+        torch.save(make_head(tmp_path / "final"), path)
+        options.extend(["--set-head", str(path)])
+
     candidates = [
         {"id": identifier, "text": text, "gain": int(identifier == "first")}
         for identifier, text in (("first", "a"), ("second", "a"), ("third", "b " * 50))
@@ -134,3 +193,18 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path):
     report = json.loads((tmp_path / "out/panel.json").read_text())
     assert report["rows"][0]["result"] == direct
     assert report["shortlist"] == 2
+    if use_head:
+        assert report["set_head_sha256"] == sha256(path.read_bytes()).hexdigest()
+        cli("bench", "--kind", "cross", "--model", *options[1:], "--output", "scores", str(panel))
+        scored = json.loads((tmp_path / "scores/panel.json").read_text())
+        assert scored["set_head_sha256"] == report["set_head_sha256"]
+        scores = scored["rows"][0]["scores"]["score"]
+        order = sorted(range(3), key=scores.__getitem__, reverse=True)
+        assert [candidates[i]["id"] for i in order] == direct["ids"]
+
+
+def test_set_head_rejects_oversized_cascade_before_loading(tmp_path):
+    from barnardia.rerank.scorers import cross_pipeline
+
+    with pytest.raises(ValueError, match="16 finalists"):
+        cross_pipeline(tmp_path, "cpu", final_model=tmp_path, shortlist=17, set_head=tmp_path / "set.pt")

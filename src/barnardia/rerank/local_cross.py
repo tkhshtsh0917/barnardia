@@ -5,16 +5,17 @@ from threading import Lock
 import torch
 
 from .embedding import validate_request
-from .scorers import cascade_scorer, cross_scorer
+from .scorers import cross_pipeline
+from .set_head import MAX_CANDIDATES
 
 
 class LocalCrossEncoder:
-    def __init__(self, model, *, final_model=None, shortlist=None, device="cpu"):
+    def __init__(self, model, *, final_model=None, shortlist=None, set_head=None, device="cpu"):
         torch.set_num_threads(4)
-        first = cross_scorer(model, device)
-        self.scorer = first
-        if final_model is not None:
-            self.scorer = cascade_scorer(first, cross_scorer(final_model, device), shortlist)
+        self.set_only = set_head is not None and final_model is None
+        self.scorer = cross_pipeline(
+            model, device, final_model=final_model, shortlist=shortlist, set_head=set_head
+        )
         self.lock = Lock()
 
     def __call__(self, request):
@@ -24,6 +25,8 @@ class LocalCrossEncoder:
         query, documents = validate_request(request)
         count = len(documents)
         top_k = request.get("top_k", count)
+        if self.set_only and count > MAX_CANDIDATES:
+            raise ValueError(f"set head accepts at most {MAX_CANDIDATES} candidates")
         if count > 1000:
             raise ValueError("supply at most 1000 candidates")
         if type(top_k) is not int or not 1 <= top_k <= count:
@@ -49,6 +52,7 @@ def load_cross_encoder(args):
     return LocalCrossEncoder(
         args.cross_encoder,
         final_model=args.final_model,
+        set_head=args.set_head,
         shortlist=args.shortlist,
         device=args.device or "cpu",
     )

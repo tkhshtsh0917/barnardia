@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import torch
 
-from barnardia.rerank.scorers import Scorer, Scores, cascade_scorer, cross_scorer
+from barnardia.rerank.scorers import Scorer, Scores, cross_pipeline
 
 
 class PermutationRanker:
@@ -112,6 +112,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--set-head", type=Path)
     parser.add_argument("--final-model", type=Path)
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
@@ -127,11 +128,15 @@ def main() -> None:
             parser.error("--final-model and --shortlist in 1–100 must be supplied together")
 
     torch.set_num_threads(args.threads)
-    first = cross_scorer(args.model, args.device, max_length=args.max_length, checkpoint=args.checkpoint)
-    scorer = first
-    if args.final_model is not None:
-        final = cross_scorer(args.final_model, args.device, max_length=args.max_length)
-        scorer = cascade_scorer(first, final, args.shortlist)
+    scorer = cross_pipeline(
+        args.model,
+        args.device,
+        final_model=args.final_model,
+        shortlist=args.shortlist,
+        max_length=args.max_length,
+        checkpoint=args.checkpoint,
+        set_head=args.set_head,
+    )
 
     with RankingServer(("127.0.0.1", args.port), Handler) as server:
         server.ranker = PermutationRanker(scorer)

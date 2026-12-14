@@ -3,6 +3,7 @@
 import argparse
 import json
 import time
+from hashlib import sha256
 from pathlib import Path
 
 from barnardia import ndcg_at_k
@@ -39,6 +40,8 @@ def main(argv):
 
         run = load_cross_encoder(args)
         snapshots = {"model_sha256": snapshot_digest(args.cross_encoder)}
+        if args.set_head:
+            snapshots["set_head_sha256"] = sha256(args.set_head.read_bytes()).hexdigest()
         if args.final_model:
             snapshots["final_model_sha256"] = snapshot_digest(args.final_model)
     elif args.head:

@@ -96,6 +96,7 @@ def first_stage_source(
     if (
         kind not in (None, "cross")
         or first.get("shortlist") is not None
+        or first.get("set_head_sha256") is not None
         or first.get("final_model_id") is not None
         or any("result" in row or set(row["scores"]) != {"score"} for row in first["rows"])
     ):

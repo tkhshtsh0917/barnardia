@@ -19,8 +19,16 @@ Scorer = Callable[[str, list[str]], Scores]
 
 
 def cross_scorer(
-    path: Path, device: str, *, max_length: int | None = None, checkpoint: Path | None = None
+    path: Path,
+    device: str,
+    *,
+    max_length: int | None = None,
+    checkpoint: Path | None = None,
+    set_head: Path | None = None,
 ) -> Scorer:
+    if set_head is not None and checkpoint is not None:
+        raise ValueError("export the cross-encoder snapshot before attaching a set head")
+
     tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
     model = load_inference_model(path, checkpoint)
 
@@ -31,10 +39,44 @@ def cross_scorer(
             raise ValueError("invalid Barnardia cross-encoder input length")
     max_length = pair_token_limit(model, tokenizer, max_length)
 
+    if set_head is not None:
+        from .set_head import load_set_head, set_scorer
+
+        head = load_set_head(set_head, path, model, max_length)
+        return set_scorer(model, tokenizer, head, device, max_length)
+
     def run(query: str, texts: list[str]) -> Scores:
         return {"score": score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)}
 
     return run
+
+
+def cross_pipeline(
+    model: Path,
+    device: str,
+    *,
+    final_model: Path | None = None,
+    shortlist: int | None = None,
+    set_head: Path | None = None,
+    max_length: int | None = None,
+    checkpoint: Path | None = None,
+) -> Scorer:
+    """Attach set attention only to the last scoring stage."""
+    from .set_head import MAX_CANDIDATES
+
+    if final_model is None:
+        if shortlist is not None:
+            raise ValueError("a shortlist requires a final model")
+        return cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint, set_head=set_head)
+
+    if type(shortlist) is not int or shortlist < 1:
+        raise ValueError("a final model requires a positive shortlist")
+    if set_head is not None and shortlist > MAX_CANDIDATES:
+        raise ValueError(f"set head accepts at most {MAX_CANDIDATES} finalists")
+
+    first = cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint)
+    final = cross_scorer(final_model, device, max_length=max_length, set_head=set_head)
+    return cascade_scorer(first, final, shortlist)
 
 
 def cascade_scorer(first: Scorer, final: Scorer, shortlist: int) -> Scorer:

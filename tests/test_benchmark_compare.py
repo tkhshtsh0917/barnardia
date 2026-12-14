@@ -243,3 +243,12 @@ def test_scored_ids_must_be_an_array(ids, comparison, tmp_path, capsys) -> None:
     with pytest.raises(SystemExit, match="2"):
         run(tmp_path, panel, candidate, candidate)
     assert "candidate IDs" in capsys.readouterr().err
+
+
+def test_rejects_set_scores_as_plain_first_stage(comparison, tmp_path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    candidate["set_head_sha256"] = "a" * 64
+
+    with pytest.raises(SystemExit, match="2"):
+        run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
+    assert "standalone" in capsys.readouterr().err

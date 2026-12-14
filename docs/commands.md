@@ -86,6 +86,51 @@ on a judged panel. For direct cross-encoder benchmarks, up to five queries
 warm up the model before timing begins. The server defaults to up to ten
 results per request, and the benchmark measures the top ten.
 
+### Compare finalists with a set head
+
+Use `--set-head` to apply a trained residual attention head to **one panel of
+1–16 candidates**. For larger pools, select up to 16 finalists first. The
+head only changes the final stage. Reducing `top_k` alone does not limit
+the number of candidates scored.
+
+```sh
+barnardia rerank --cross-encoder ./small --final-model ./large \
+  --shortlist 16 --set-head ./attention.pt --input request.json
+```
+
+The same option works with `serve`, `bench --kind local`, and
+`bench --kind cross` (use `--model` for the first snapshot in the latter).
+Both benchmarks record `set_head_sha256`. For Rust schedules, start
+`python -m barnardia.serve.cross_encoder --model ./large --set-head ./attention.pt`
+and point the client at `http://127.0.0.1:18087/v1`. Keep each window within
+16 candidates. Each window has its own context, so scores across windows
+are not calibrated. A complete permutation says nothing about whether the
+documents answer every part of the query.
+
+This experimental format requires a trusted, separately trained checkpoint.
+No weights ship with the package. The last model must expose a linear
+`classifier` with one output per pair. Use the exact local snapshot and
+effective pair token limit used during training. The head takes the vector
+entering the classifier concatenated with the raw logit, attends across
+candidates on CPU, and adds a residual to each logit. To package a trained
+`barnardia.rerank.set_head.SetHead(hidden_size)` instance:
+
+```python
+import torch
+from barnardia.rerank.set_head import FORMAT
+from barnardia.train.encoders.embedding.snapshot import snapshot_digest
+
+torch.save(
+    {
+        "format": FORMAT,
+        "model_sha256": snapshot_digest("./large"),
+        "max_length": 256,  # Replace with the effective training limit.
+        "state_dict": trained_head.state_dict(),
+    },
+    "attention.pt",
+)
+```
+
 ## Serve a backend
 
 ```sh
