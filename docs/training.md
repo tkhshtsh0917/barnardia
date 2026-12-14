@@ -421,3 +421,22 @@ candidate. Optimize only the tail. For export, follow the set head recipe in
 `ANCHORED_FORMAT` and `AnchoredSetHead(anchor, tail).state_dict()`.
 Use the same `--set-head` flag. The anchored format emits ordinal scores
 from the panel size down to one, not logits.
+
+### Distill a winner and a shortlist
+
+For ordinal teacher scores, use the same candidate order for teacher and
+student. The following target gives half the probability to the winner and
+shares the rest equally among ranks two through five. It ignores the numeric
+gaps between ranks. Ties keep the original candidate order.
+
+```python
+from barnardia.train.distillation import top_set_distribution
+from barnardia.train.objectives import listwise_loss
+
+target = top_set_distribution(teacher_scores, k=5)
+distillation_loss = listwise_loss(student_logits, target)
+```
+
+Combine this term with supervised loss only on training panels. A single
+student can learn the teacher's preferences but does not guarantee the
+teacher's first result.

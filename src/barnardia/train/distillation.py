@@ -33,3 +33,21 @@ def teacher_distribution(scores: torch.Tensor) -> torch.Tensor:
         raise ValueError("teacher scores produced non-finite distillation targets")
 
     return targets
+
+
+def top_set_distribution(scores: torch.Tensor, k: int) -> torch.Tensor:
+    """Split probability equally between the winner and the rest of the top k.
+
+    Use ordinal teacher outputs without assuming that their gaps are logits.
+    Ties retain panel order, matching the serving path.
+    """
+    if scores.ndim != 2 or type(k) is not int or not 2 <= k <= scores.size(1):
+        raise ValueError("expected a score matrix and k between two and the panel width")
+    if not scores.isfinite().all():
+        raise ValueError("expected finite teacher scores")
+
+    order = scores.detach().argsort(dim=1, descending=True, stable=True)
+    targets = torch.zeros_like(scores, dtype=torch.float32)
+    targets.scatter_(1, order[:, :1], 0.5)
+    targets.scatter_(1, order[:, 1:k], 0.5 / (k - 1))
+    return targets

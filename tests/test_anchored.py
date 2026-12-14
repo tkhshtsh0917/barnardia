@@ -52,3 +52,18 @@ def test_tail_disagrees_with_anchor():
     x[0, 0, 1] = torch.nan
     with pytest.raises(ValueError, match="nonfinite"):
         head(x)
+
+
+def test_top_set_targets_are_detached_and_ignore_score_scale():
+    from barnardia.train.distillation import top_set_distribution
+
+    scores = torch.tensor([[2.0, 3.0, 1.0, 2.0], [1.0, 1.0, 1.0, 1.0]], requires_grad=True)
+    targets = top_set_distribution(scores, 3)
+    assert not targets.requires_grad
+    assert targets.tolist() == [[0.25, 0.5, 0.0, 0.25], [0.5, 0.25, 0.25, 0.0]]
+    torch.testing.assert_close(targets, top_set_distribution(scores * 12 - 8, 3))
+
+    with pytest.raises(ValueError, match="finite"):
+        top_set_distribution(torch.tensor([[0.0, torch.inf]]), 2)
+    with pytest.raises(ValueError, match="width"):
+        top_set_distribution(scores, 5)
