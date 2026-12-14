@@ -171,3 +171,72 @@ include adjacent sentences or pass a `protect` predicate for exceptions.
 Context retained solely by these options has no attributed intent. Missing
 hits can yield an empty tuple. Count labels, separators and the chat template
 against the reader's token limit before sending the context.
+
+### Keep linked lines together
+
+Use the citations from `extract_evidence` or `EvidenceRanker.rerank` as
+anchors. Pass them in priority order. The packer follows links within each
+document, admits each group in full if it fits, and returns original lines
+in source mapping order and then offset order. Shared lines cost space once.
+
+```python
+from barnardia.evidence.audit import audit_citations
+from barnardia.evidence.extraction import extract_evidence
+from barnardia.evidence.structure import japanese_links, pack_evidence
+
+sources = {"terms": "区分 | 上限\n一般 | 100円\n学生 | 50円"}
+anchors = extract_evidence(
+    [{"id": "terms", "text": sources["terms"]}],
+    ["terms"],
+    ["学生の上限は？"],
+    lambda *_: [[0.1, 0.1, 0.9]],
+    threshold=0.5,
+)
+packed = pack_evidence(sources, anchors, max_chars=20, links=japanese_links)
+excerpt = "\n".join(c.text for c in packed)
+assert excerpt == "区分 | 上限\n学生 | 50円"
+
+proofs = [{"terms": ["区分 | 上限", "学生 | 50円"]}, {"faq": ["学生の上限は50円"]}]
+audit = audit_citations(proofs, {"terms": excerpt}, ["terms"])
+assert audit.exact_citations
+```
+
+The Japanese heuristic links adjacent rules, exceptions, effective dates,
+FAQ pairs and the first line of a contiguous pipe table. Supply your own
+`links(lines, index)` returning zero-based line indices for other formats.
+It sees stripped lines including blank separators. An entire oversized group
+can be skipped. Budget characters include a newline between retained lines
+within one document. Check the final serialized token count separately.
+
+For offline evaluation, annotate each sufficient combination separately.
+The audit requires all literal quotes in at least one combination and
+reports context coverage, reference validity, sufficient citations and
+exact citations separately. Extra citations can preserve sufficiency but
+lose exactness. Check source provenance, claim accuracy and abstention
+independently. Fixed UDCG measures the selected documents before pruning
+when its probabilities were collected on full documents. Recompute labels
+and probabilities on the excerpts to measure a changed fixed-size context.
+
+### Learn from several readers
+
+For each training question, deduplicate identical prompts and measure every
+remaining action with every reader. Keep columns in the same order as the
+action features and use a common reward scale.
+
+```python
+import torch
+
+from barnardia.train.reader_policy import fit_reader_policy, reader_regret_rewards
+
+features = torch.eye(3)
+rewards = torch.tensor([[1.0, 0.7, 0.0], [0.0, 0.7, 1.0]])
+target = reader_regret_rewards(rewards, worst_weight=0.5)
+policy = fit_reader_policy([(features, target)], penalty=0.05)
+assert policy(features).argmax().item() == 1
+```
+
+Each reader's best action has zero shortfall. The weight interpolates
+between mean and maximum shortfall per action. This balances readers with
+different baseline accuracy. The result still depends on the selected
+readers and observed actions. Use separate evaluation questions and report
+quality and input cost per reader.

@@ -77,3 +77,28 @@ def fit_reader_policy(
     if not policy.weight.isfinite().all():
         raise ValueError("nonfinite reader policy")
     return policy.eval()
+
+
+def reader_regret_rewards(rewards: torch.Tensor, *, worst_weight: float) -> torch.Tensor:
+    """Score actions by their shortfall from each reader's best observed reward.
+
+    Rows are readers, columns are distinct actions for one query. Use a
+    shared reward scale. A weight of zero centers the mean reward, while
+    one minimizes the largest shortfall across readers. A reader that
+    abstains on every action has zero regret for every action.
+    """
+    if (
+        rewards.ndim != 2
+        or not rewards.numel()
+        or not rewards.is_floating_point()
+        or not rewards.isfinite().all()
+    ):
+        raise ValueError("expected a finite reader by action reward matrix")
+    if not isfinite(worst_weight) or not 0 <= worst_weight <= 1:
+        raise ValueError("expected a worst-case weight in [0, 1]")
+
+    centered = rewards - rewards.amax(dim=1, keepdim=True)
+    combined = torch.lerp(centered.mean(dim=0), centered.amin(dim=0), worst_weight)
+    if not combined.isfinite().all():
+        raise ValueError("reader regret overflow")
+    return combined
