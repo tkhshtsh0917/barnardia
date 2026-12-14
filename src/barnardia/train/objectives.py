@@ -50,3 +50,26 @@ def setwise_loss(scores, labels, k):
         1
     )
     return (total - best).mean()
+
+
+def support_loss(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """Learn independent support for each intent and passage, including absent intents.
+
+    Use [batch, intents, candidates] tensors. A target in [0, 1] measures
+    support, and -1 marks an unjudged pair. Each judged intent contributes
+    equally, regardless of how many of its candidates were annotated.
+    """
+    if logits.ndim != 3 or logits.shape != targets.shape or not logits.is_floating_point():
+        raise ValueError("expected matching support targets and floating logits of rank three")
+    if not logits.isfinite().all():
+        raise ValueError("expected finite support logits")
+
+    judged = targets != -1
+    if not judged.any() or not ((targets[judged] >= 0) & (targets[judged] <= 1)).all():
+        raise ValueError("expected judged support in [0, 1] or -1 for unjudged entries")
+
+    labels = targets.masked_fill(~judged, 0).to(logits.dtype)
+    losses = F.binary_cross_entropy_with_logits(logits, labels, reduction="none")
+    counts = judged.sum(dim=-1)
+    totals = losses.masked_fill(~judged, 0).sum(dim=-1)
+    return (totals[counts > 0] / counts[counts > 0]).mean()

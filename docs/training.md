@@ -462,3 +462,24 @@ current policy to the frozen reference. Group rows by choice count or
 evaluate each row separately. Do not pad with fabricated rewards. Only
 policy logits receive gradients. Hold out both queries and documents for
 evaluation, and check whether gains transfer to another reader.
+
+### Train per-intent support
+
+Use independent supervision when several passages answer the same question.
+Split by source question **before** creating missing-evidence or paraphrase
+variants. Keep all variants of a question in the same split.
+
+```python
+import torch
+from barnardia.train.objectives import support_loss
+
+# Two acceptable answers for the first intent. No support for the second.
+targets = torch.tensor([[[1.0, 1.0, -1.0], [0.0, 0.0, 0.0]]])
+loss = support_loss(logits, targets)
+```
+
+Provide one logit per batch item, intent and candidate. Partial support
+may use a fractional target. Mark unjudged entries with -1. An all-zero
+row teaches absence, while an entirely unjudged row contributes nothing.
+Calibrate a threshold on held-out questions before using sigmoid outputs
+with `select_evidence`. Include missing and ambiguous cases.
