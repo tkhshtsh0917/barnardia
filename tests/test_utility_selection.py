@@ -47,3 +47,30 @@ def test_residual_pair_uses_both_document_priors() -> None:
 def test_rejects_invalid_document_priors(prior: torch.Tensor) -> None:
     with pytest.raises(ValueError, match="prior|utility"):
         select_evidence_pair(EvidenceSetValue(2), torch.ones(2, 2), prior_scores=prior)
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(None, (1, 2)), (0, (0, 1)), (1, (0, 2)), (2, (1, 2))])
+def test_prior_limit_filters_pairs_before_ranking(limit, expected):
+    model = EvidenceSetValue(1, hidden=1)
+    with torch.no_grad():
+        for param in model.parameters():
+            param.zero_()
+        model.encode[0].weight.fill_(1)
+        model.contribution.weight.fill_(10)
+
+    values = torch.tensor([[0.0], [1.0], [2.0]])
+    prior = torch.tensor([3.0, 2.0, 1.0])
+    assert select_evidence_pair(model, values, prior_scores=prior, max_prior_drop=limit) == expected
+
+
+@pytest.mark.parametrize("limit", [-1, True, float("inf"), float("nan")])
+def test_rejects_invalid_limits(limit):
+    with pytest.raises(ValueError, match="drop limit"):
+        select_evidence_pair(
+            EvidenceSetValue(1), torch.ones(2, 1), prior_scores=torch.ones(2), max_prior_drop=limit
+        )
+
+
+def test_limit_requires_baseline_logits():
+    with pytest.raises(ValueError, match="requires prior"):
+        select_evidence_pair(EvidenceSetValue(1), torch.ones(2, 1), max_prior_drop=1.0)

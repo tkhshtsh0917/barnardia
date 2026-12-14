@@ -524,3 +524,15 @@ For independently answerable questions, one option is to average
 Estimate each singleton with the same reader. Only the answer outcomes
 can distinguish the two orders in this setup. Use held-out queries to
 check both correct answers and unnecessary abstentions.
+
+### Limit how far a pair may fall below the baseline
+
+A learned correction can overwhelm strong individual scores under a
+domain shift. Pass `max_prior_drop` alongside `prior_scores` to
+`select_evidence_pair` to restrict which pairs may win. If the best
+prior sum is 9 and the limit is 2, every pair scoring at least 7 on
+the prior remains eligible. The combined score chooses among them.
+
+The default is unrestricted. Zero preserves the best prior sum and lets
+the correction break ties. Choose the limit on held-out data in the
+scorer's own units. Recheck it after changing score scales.
