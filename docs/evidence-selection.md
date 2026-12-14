@@ -262,3 +262,34 @@ baseline. Redundant and complementary documents can have identical
 individual contributions. Keep the subset rewards for learning interactions.
 The cost doubles with each new document. Never fill missing outcomes with
 zero or use evaluation answers to select documents at inference time.
+
+### Learn joint utility
+
+`EvidenceSetValue` shares a document encoder across the panel. Its first
+output scores the requested subsets relative to an empty context. Its second
+output predicts a marginal contribution for each document. The learned
+interaction uses the sum of the selected representations, so jointly
+reordering document features and membership columns preserves set scores.
+
+```python
+import torch
+from torch.nn.functional import mse_loss
+
+from barnardia.train.coalitions import exact_shapley
+from barnardia.train.set_utility import EvidenceSetValue
+
+features = torch.tensor([[[0.9, 0.2], [0.4, 0.6]]])
+membership = torch.tensor([[False, False], [True, False], [False, True], [True, True]])
+rewards = torch.tensor([[0.1, 0.2, 0.3, 1.0]])
+
+model = EvidenceSetValue(width=2)
+scores, gains = model(features, membership)
+loss = mse_loss(scores, rewards - rewards[:, :1]) + mse_loss(gains, exact_shapley(rewards))
+loss.backward()
+```
+
+At inference, generate masks only for eligible subsets. For example,
+six finalists have fifteen pairs. Choose the highest scoring pair, then
+apply a consistent presentation order. Train with that order too. The
+features must be available without reader answers or reference labels.
+A learned score does not certify that the context supports an answer.
