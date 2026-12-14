@@ -341,3 +341,11 @@ def final_context(trained_head, features, candidates):
 
 Exact ties prefer earlier inputs. Validate pair selection, answer accuracy
 and abstention for each reader before enabling the policy in a deployment.
+
+If the model learned a correction to the baseline, pass
+`prior_scores=logits` to `select_evidence_pair`. Each pair receives the
+sum of its two baseline logits plus the learned joint score. Use the same
+logit scale and candidate construction as in training. A head trained on
+one positive pair and one distractor may behave poorly on a large panel
+where many pairs contain no relevant document. Include such pairs in
+training when they can occur in deployment.

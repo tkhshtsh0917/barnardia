@@ -8,12 +8,16 @@ from barnardia.train.set_utility import EvidenceSetValue
 
 
 @torch.inference_mode()
-def select_evidence_pair(model: EvidenceSetValue, features: torch.Tensor) -> tuple[int, int]:
+def select_evidence_pair(
+    model: EvidenceSetValue, features: torch.Tensor, *, prior_scores: torch.Tensor | None = None
+) -> tuple[int, int]:
     """Return zero-based indices of the highest-value pair, in input order.
 
     Args:
         model: A trained utility head on the same device as the features.
         features: A [documents, features] matrix in the training feature schema.
+        prior_scores: Optional baseline logits [documents]. Supply only when
+            the head was trained to predict a residual on their sum.
 
     Returns:
         Two input positions. Exact ties favor the lexicographically first
@@ -31,5 +35,13 @@ def select_evidence_pair(model: EvidenceSetValue, features: torch.Tensor) -> tup
     masks.scatter_(1, pairs, True)
 
     values, _ = model(features.unsqueeze(0), masks)
-    left, right = pairs[values[0].argmax()].tolist()
+    scores = values[0]
+    if prior_scores is not None:
+        if prior_scores.shape != (count,) or not prior_scores.is_floating_point():
+            raise ValueError("expected one floating point prior per document")
+        scores = scores + prior_scores.to(scores)[pairs].sum(dim=1)
+        if not scores.isfinite().all():
+            raise ValueError("nonfinite combined utility")
+
+    left, right = pairs[scores.argmax()].tolist()
     return left, right

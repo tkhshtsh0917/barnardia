@@ -32,3 +32,18 @@ def test_stable_tie_breaking() -> None:
 def test_invalid_panel_size(count: int) -> None:
     with pytest.raises(ValueError, match="panel"):
         select_evidence_pair(EvidenceSetValue(3), torch.zeros(count, 3))
+
+
+def test_residual_pair_uses_both_document_priors() -> None:
+    model = EvidenceSetValue(2)
+    features = torch.ones(4, 2)
+    prior = torch.tensor([1.0, 5.0, 0.0, 4.0])
+
+    assert select_evidence_pair(model, features, prior_scores=prior) == (1, 3)
+    assert select_evidence_pair(model, features) == (0, 1)
+
+
+@pytest.mark.parametrize("prior", [torch.ones(3), torch.ones(2).long(), torch.tensor([0.0, float("nan")])])
+def test_rejects_invalid_document_priors(prior: torch.Tensor) -> None:
+    with pytest.raises(ValueError, match="prior|utility"):
+        select_evidence_pair(EvidenceSetValue(2), torch.ones(2, 2), prior_scores=prior)
