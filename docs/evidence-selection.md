@@ -436,3 +436,29 @@ Here the second passage has expired. Retain the first answer and report
 insufficient evidence for the second. The same passage can support more
 than one question. Use known validity metadata for eligibility. A match
 does not guarantee that the generated text follows the passage.
+
+### Learn the question-to-passage mapping
+
+With the training extra installed, fit a shared scorer on paired features.
+Include panels where none of the passages support a question. Use binary
+targets so one passage can support multiple questions. Do not label
+unjudged alternatives as negative.
+
+```python
+import torch
+from torch.nn import functional as F
+
+from barnardia.train.intent_support import IntentSupport
+
+# One panel, two questions, two passages, one feature.
+features = torch.tensor([[[[0.9], [0.3]], [[0.2], [0.1]]]])
+targets = torch.tensor([[[1.0, 0.0], [0.0, 0.0]]])
+model = IntentSupport(width=1)
+loss = F.binary_cross_entropy_with_logits(model(features), targets)
+loss.backward()
+```
+
+After training, apply sigmoid to the logits, then use the resulting rows
+with `match_intents`. Each score uses the other passages for that question.
+Remove invalid sources before scoring and map positions back to source IDs.
+Tune the threshold on separate panels of the same size and difficulty.
