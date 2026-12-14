@@ -128,3 +128,22 @@ class EvidenceRanker:
             neighbors=neighbors,
             protect=protect,
         )
+
+
+def export_evidence_ranker(
+    path: Path, encoder: EvidenceEncoder, head: EvidenceHead, *, threshold: float
+) -> None:
+    """Publish an updated encoder and its matching head together in a new directory."""
+    from barnardia.train.encoders.cross.output import publish_directory
+
+    _validate(head, threshold)
+    if head.project[1].in_features != encoder.model.config.hidden_size:
+        raise ValueError("evidence head does not match encoder width")
+    if not all(p.isfinite().all() for p in encoder.model.parameters()):
+        raise ValueError("nonfinite evidence encoder weights")
+
+    with publish_directory(path) as staging:
+        snapshot = staging / "encoder"
+        encoder.model.save_pretrained(snapshot)
+        encoder.tokenizer.save_pretrained(snapshot)
+        save_evidence_head(staging / "head.pt", head, snapshot, max_length=encoder.limit, threshold=threshold)

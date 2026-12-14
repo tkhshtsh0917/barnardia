@@ -575,3 +575,37 @@ For example, add `0.5 * distill_evidence_loss(output, logits, probabilities)`
 to the supervised loss. Temperature applies to the panel distribution only.
 Choose the mixture weight on separate validation data and compare against
 the same training procedure without the teacher.
+
+### Update the shared encoder
+
+`encoder(intents, panel)` always returns detached features. To update the
+encoder, explicitly enable training mode and use `training_features` on
+each step. This keeps the graph through the same CPU pooling and alignment
+used for inference. Keep the head and labels on CPU. The model may run on
+a different device. Cache only features from a frozen encoder.
+
+```python
+from barnardia.rerank.evidence import export_evidence_ranker
+
+encoder.model.get_input_embeddings().requires_grad_(False)
+encoder.model.train()
+head.train()
+optimizer = torch.optim.AdamW(
+    [{"params": encoder.model.parameters(), "lr": 8e-6}, {"params": head.parameters(), "lr": 5e-4}]
+)
+optimizer.zero_grad()
+features = encoder.training_features(intents, panel)
+loss = evidence_loss(head(features), support, retention, size=1)
+loss.backward()
+optimizer.step()
+
+encoder.model.eval()
+head.eval()
+output_dir = Path("joint-model")
+export_evidence_ranker(output_dir, encoder, head, threshold=0.5)
+restored = EvidenceRanker(output_dir / "encoder", output_dir / "head.pt")
+```
+
+Use a new output directory. Export saves the updated tokenizer and model
+with a head bound to their digest. A head for the original snapshot cannot
+be silently reused with the updated weights.

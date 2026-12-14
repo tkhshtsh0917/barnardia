@@ -1,4 +1,4 @@
-"""Pool pairs and source sentences from the same frozen encoder pass."""
+"""Pool pairs and source sentences from the same encoder pass."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,7 +43,6 @@ class EvidenceEncoder:
             raise ValueError("expected a positive token limit")
         self.limit = pair_token_limit(self.model, self.tokenizer, max_length)
 
-    @torch.no_grad()
     def _encode(self, intent: str, passages: tuple[Passage, ...]) -> tuple[torch.Tensor, ...]:
         encoded = self.tokenizer(
             [intent] * len(passages),
@@ -71,7 +70,23 @@ class EvidenceEncoder:
 
         return logits[:, 0], states[:, 0], torch.cat(pooled)
 
+    @torch.no_grad()
     def __call__(self, intents: tuple[str, ...], passages: tuple[Passage, ...]) -> EvidenceFeatures:
+        """Extract detached features, including when the encoder is trainable."""
+        return self._features(intents, passages)
+
+    def training_features(self, intents: tuple[str, ...], passages: tuple[Passage, ...]) -> EvidenceFeatures:
+        """Keep the graph to fine-tune the encoder through a CPU evidence head.
+
+        Set model.train() or model.eval() explicitly. Feature values use the
+        same alignment and pair limit as inference. No parameter flags change.
+        """
+        if not torch.is_grad_enabled() or not any(p.requires_grad for p in self.model.parameters()):
+            raise ValueError("evidence fine-tuning requires gradients and trainable encoder parameters")
+
+        return self._features(intents, passages)
+
+    def _features(self, intents: tuple[str, ...], passages: tuple[Passage, ...]) -> EvidenceFeatures:
         """Reject truncation so a dropped tail cannot receive a fabricated score."""
         if not intents or any(not q.strip() for q in intents):
             raise ValueError("expected nonempty intents")

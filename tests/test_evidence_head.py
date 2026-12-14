@@ -85,3 +85,42 @@ def test_source_tail_never_silently_truncated(snapshot):
     passages = ranked_passages([{"id": "a", "text": "a b c"}], ["a"])
     with pytest.raises(ValueError, match="exceeds"):
         encoder(("query",), passages)
+
+
+def test_joint_update_and_export(snapshot):
+    from barnardia.rerank.evidence import export_evidence_ranker
+
+    encoder = EvidenceEncoder(snapshot, max_length=32)
+    model = encoder.model
+    model.get_input_embeddings().requires_grad_(False)
+    candidates = [{"id": "a", "text": "a\nb"}, {"id": "b", "text": "c"}]
+    panel = ranked_passages(candidates, ["a", "b"])
+    head = EvidenceHead(16)
+    trainable = encoder.training_features(("query",), panel)
+    detached = encoder(("query",), panel)
+
+    assert not detached.sentences.requires_grad
+    torch.testing.assert_close(trainable.sentences, detached.sentences)
+    assert trainable.sentences.requires_grad
+    optimizer = torch.optim.SGD([*model.parameters(), *head.parameters()], lr=0.01)
+    loss = evidence_loss(head(trainable), torch.tensor([[1, 0]]), torch.tensor([[1, 0, 0]]), size=1)
+    loss.backward()
+    assert model.get_input_embeddings().weight.grad is None
+    assert model.base_model.encoder.layer[0].output.dense.weight.grad.abs().sum() > 0
+    optimizer.step()
+
+    directory = snapshot / "published"
+    export_evidence_ranker(directory, encoder, head, threshold=0.4)
+    restored = EvidenceRanker(directory / "encoder", directory / "head.pt")
+    updated = head(encoder(("query",), panel))
+    torch.testing.assert_close(updated, restored.head(restored.encoder(("query",), panel)))
+    assert restored.threshold == 0.4
+
+    with pytest.raises(FileExistsError):
+        export_evidence_ranker(directory, encoder, head, threshold=0.4)
+
+
+def test_training_requires_gradients(snapshot):
+    encoder = EvidenceEncoder(snapshot, max_length=32)
+    with torch.no_grad(), pytest.raises(ValueError, match="gradients"):
+        encoder.training_features(("query",), ())
