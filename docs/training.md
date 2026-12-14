@@ -483,3 +483,25 @@ may use a fractional target. Mark unjudged entries with -1. An all-zero
 row teaches absence, while an entirely unjudged row contributes nothing.
 Calibrate a threshold on held-out questions before using sigmoid outputs
 with `select_evidence`. Include missing and ambiguous cases.
+
+### Estimate the effect of dropping one passage
+
+Run a frozen reader on each full panel and then once per passage with
+that passage omitted. Keep the remaining passages in order. Remap citations
+before grading. Use the same reward scale and exclude length bonuses if
+you want to isolate answer quality.
+
+```python
+from barnardia.train.removal import fit_removal_model
+
+model = fit_removal_model(features, full_rewards, omission_rewards, ridge=1.0)
+effects = model(new_features.cpu().double()).squeeze(-1)
+```
+
+Use inference-time features only, shaped as queries by passages by features.
+The returned CPU linear layer predicts the reward after omission minus
+the full-panel reward. The intercept is unpenalized. Save its state dict
+alongside the feature order and reader configuration. Compare one removal
+against dropping the last passage and keeping the entire panel. These
+effects may change with citation positions, reader choice and other passages.
+They do not estimate the result of removing multiple passages together.
