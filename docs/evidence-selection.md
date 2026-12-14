@@ -476,3 +476,28 @@ Use the matrix as the target for `reader_utility_loss` with policy logits
 in the same action order. The policy inputs must be available at serving
 time. Keep reference labels out of inference. Measure false answers on
 missing evidence and lost correct answers on complete panels separately.
+
+### Retry only disputed answers
+
+Use original zero-based passage positions, even if the reader saw a different
+presentation order. With a budget of one, the second question below gets a
+fresh read of passage 1. The first answer remains available.
+
+```python
+from barnardia.evidence.reread import plan_rereads
+
+plan = plan_rereads(
+    [[0.9, 0.1], [0.2, 0.8]],
+    citations=[0, 0],
+    threshold=0.7,
+    retry_floor=0.3,
+    budget=1,
+)
+assert plan.accepted == (0, None)
+assert plan.pending == ((1, 1),)
+```
+
+Calibrate both cutoffs on held-out data. Each pending pair consumes one
+additional reader call if executed. Apply the remaining time and token
+budget before dispatch. Keep the abstention if the reader cannot answer
+from the single passage. Never attach its ID to the previous answer.
