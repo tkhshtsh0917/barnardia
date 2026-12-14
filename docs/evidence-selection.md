@@ -139,3 +139,33 @@ from the caller and run locally without calling the ranking endpoint.
   "lambda": 0.5
 }
 ```
+
+## Extract sentences after reranking
+
+Pass the original candidates and the ordered IDs returned by a completed
+rerank request. Use the same source texts even if a ranking window was
+truncated. The scorer receives the intents and ranked passages, and returns
+one probability row per intent over all sentences in passage order.
+
+```python
+from barnardia.evidence.extraction import extract_evidence
+
+candidates = [{"id": "a", "text": "Open daily. Entry is free."}]
+result = {"ids": ["a"]}
+citations = extract_evidence(
+    candidates, result["ids"], ["When?", "How much?"],
+    lambda intents, passages: [[0.9, 0.1], [0.2, 0.8]],
+    threshold=0.5,
+)
+assert citations[1].text == "Entry is free."
+assert citations[1].intents == (1,)
+```
+
+Each citation has a document ID and half-open Python character offsets
+in that document. A repeated sentence at another position has its own
+citation. The built-in splitter uses line breaks and sentence punctuation.
+Inspect it on abbreviations and tables before use. Set `neighbors=1` to
+include adjacent sentences or pass a `protect` predicate for exceptions.
+Context retained solely by these options has no attributed intent. Missing
+hits can yield an empty tuple. Count labels, separators and the chat template
+against the reader's token limit before sending the context.
