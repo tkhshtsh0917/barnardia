@@ -592,3 +592,12 @@ values in the source and retain the source's qualifiers. Set
 If the extractor detects no facts, the value and qualifier checks can
 pass even for an irrelevant answer. Check relevance and abstention
 separately. A true result alone does not justify a citation.
+
+### Choose a support threshold
+
+Use `barnardia.evidence.calibration.support_threshold(scores, sufficient)` on a
+held-out development sample with both answerable and unanswerable questions.
+Supply probabilities and boolean judgments for eligible sources only. Each
+row can have its own width. The rule balances selecting a sufficient passage
+on answerable questions and abstaining on unanswerable ones. Pass the result
+to `match_intents` unchanged. Never treat an unjudged source as a negative.
