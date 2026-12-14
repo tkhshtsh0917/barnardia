@@ -561,3 +561,17 @@ Inference sorts document logits and unions sentence hits, so test coverage
 and reader accuracy separately. Two intents require twice the pair count
 of a single combined question. The saved head checks the snapshot digest
 on reload. The CLI and default ranking policies are unchanged.
+
+### Distill ranking and sentence retention
+
+Use `barnardia.train.encoders.cross.distill.distill_evidence_loss` with
+the same output tuple as `evidence_loss`. Supply one teacher logit per
+candidate and a matrix of teacher retention probabilities indexed by
+intent and sentence. Align both axes to the original panel before training.
+Shape checks cannot detect a permutation. Mark unmatched sentences with
+`-1` and skip distillation if none align. Teacher targets are detached.
+
+For example, add `0.5 * distill_evidence_loss(output, logits, probabilities)`
+to the supervised loss. Temperature applies to the panel distribution only.
+Choose the mixture weight on separate validation data and compare against
+the same training procedure without the teacher.
