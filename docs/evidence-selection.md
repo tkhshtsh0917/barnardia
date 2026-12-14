@@ -293,3 +293,29 @@ six finalists have fifteen pairs. Choose the highest scoring pair, then
 apply a consistent presentation order. Train with that order too. The
 features must be available without reader answers or reference labels.
 A learned score does not certify that the context supports an answer.
+
+### Add a fixed-size utility target
+
+`fixed_set_udcg` computes the same position-independent metric as
+`barnardia.udcg_fixed` for a batch of fully labeled panels. Every mask
+selects the same positive number of documents. Measure each reader on
+the actual singleton passages and label whether each passage contains
+the answer. A high probability of answering on a distractor lowers utility.
+
+```python
+import torch
+
+from barnardia.train.utility_targets import fixed_set_udcg
+
+probability = torch.tensor([[0.9, 0.8, 0.1]])
+sufficient = torch.tensor([[True, False, False]])
+pairs = torch.tensor([[True, True, False], [True, False, True]])
+targets = fixed_set_udcg(probability, sufficient, pairs)
+assert targets[0, 1] > targets[0, 0]
+```
+
+Combine the detached targets with measured answer rewards for the same
+actions before calling `reader_utility_loss`. For questions where only
+a combination suffices, omit the singleton-based term. Keep unanswerable
+questions separate and measure correct abstention. Do not reuse singleton
+probabilities after changing the reader, prompt or passage text.
