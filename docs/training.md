@@ -640,3 +640,13 @@ Keep reader outputs, gold evidence and answer keys out of the features.
 Save the feature specification and action order with the state dict.
 Evaluate against each fixed action on separate queries. This trains the
 context selector while leaving the reader and ranking model unchanged.
+
+### Compare pairwise losses
+
+For small, fully judged windows, the experimental Python functions
+`barnardia.train.pairwise.pairwise_hinge(scores, gains)` and
+`margin_mse(scores, gains, teacher)` accept query-by-candidate matrices.
+Each query has equal weight and must contain at least two distinct gains.
+Both losses ignore ties and use quadratic space in the window width.
+Use aligned raw teacher logits for MarginMSE and audit teacher reversals
+before training. These functions do not change the CLI objectives.
