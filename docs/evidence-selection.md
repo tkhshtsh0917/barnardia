@@ -413,3 +413,26 @@ question's character bigrams found in the passage. Keep a mapping from
 prompt positions to source IDs for citation checks. Assignment does not
 test whether the evidence is sufficient. Evaluate missing evidence and
 reversed questions separately before enabling this option.
+
+### Abstain on individual questions
+
+A missing source for one question should not discard another question's
+answer. For questions that each need at most one passage, supply support
+estimates in the original candidate order. Calibrate the threshold on
+held-out cases that include missing evidence.
+
+```python
+from barnardia.evidence.support import match_intents
+
+sources = match_intents(
+    [[0.81, 0.12], [0.34, 0.93]],
+    threshold=0.7,
+    eligible=[True, False],
+)
+assert sources == (0, None)
+```
+
+Here the second passage has expired. Retain the first answer and report
+insufficient evidence for the second. The same passage can support more
+than one question. Use known validity metadata for eligibility. A match
+does not guarantee that the generated text follows the passage.
