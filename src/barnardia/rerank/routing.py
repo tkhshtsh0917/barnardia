@@ -2,13 +2,11 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from math import isfinite
 
 import torch
 
-from barnardia._rust import PairBudget
-
-from .scorers import Scorer, cascade_scorer
+from .scorers import Scorer
+from .strategies import Strategy, StrategyRouter
 
 
 def _features(scores: torch.Tensor, quadratic: bool) -> torch.Tensor:
@@ -90,42 +88,10 @@ class RoutedCascade:
         shortlist: int,
         threshold: float = 0.0,
     ) -> None:
-        if type(allowance) is not int or not 0 <= allowance < 2**64:
-            raise ValueError("expected a nonnegative 64-bit pair allowance")
-        if type(shortlist) is not int or shortlist < 1:
-            raise ValueError("expected a positive shortlist")
-        if not isfinite(threshold) or threshold < 0:
-            raise ValueError("expected a finite nonnegative threshold")
-
-        self._budget = PairBudget(allowance)
-        self._first = first
-        self._final = final
-        self._predict = predict
-        self._threshold = threshold
-        self._shortlist = shortlist
+        option = Strategy("final", final, shortlist, predict, threshold=threshold)
+        self._router = StrategyRouter(first, [option], allowance=allowance, max_pairs=shortlist)
 
     def rank(self, query: str, texts: list[str]) -> Route:
-        """Score once, then reserve the full final call before invoking the model."""
-        if len(texts) < self._shortlist:
-            raise ValueError("candidate count below shortlist")
-        prior = self._first(query, texts)["score"]
-        if prior.shape != (len(texts),) or not prior.isfinite().all():
-            raise ValueError("expected one finite preliminary score per candidate")
-
-        gain = self._predict(prior.clone())
-        if not isfinite(gain):
-            raise ValueError("expected a finite predicted gain")
-
-        requested = gain > 0 and gain >= self._threshold
-        if not self._budget.admit(requested, self._shortlist):
-            return Route(prior, gain, 0, self._budget.credit)
-
-        def checked_final(q: str, docs: list[str]) -> dict[str, torch.Tensor]:
-            refined = self._final(q, docs)["score"]
-            if refined.shape != (len(docs),) or not refined.isfinite().all():
-                raise ValueError("expected one finite final score per finalist")
-            return {"score": refined.cpu()}
-
-        scorer = cascade_scorer(lambda q, docs: {"score": prior}, checked_final, self._shortlist)
-        scores = scorer(query, texts)["score"]
-        return Route(scores, gain, self._shortlist, self._budget.credit)
+        """Rank one request and expose the estimate even when refinement is skipped."""
+        result = self._router.rank(query, texts)
+        return Route(result.scores, result.predictions["final"], result.pairs, result.credit)

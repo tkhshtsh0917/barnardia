@@ -168,3 +168,29 @@ first query skips refinement. A failed final call consumes its reservation.
 The budget counts final-stage pairs only. It does not limit elapsed time,
 tokens, money or work across independent instances. Evaluate tail latency
 and compare against a fixed shortlist and random routing before adoption.
+
+### Competing local strategies
+
+Use `StrategyRouter` to compare several models, shortlist sizes or fusion
+weights. Train each predictor on the gain of that exact configuration
+over the same first stage. Use a common utility scale for every option.
+
+```python
+from barnardia.rerank.strategies import Strategy, StrategyRouter
+
+options = [
+    Strategy("short", final, 5, gain_5),
+    Strategy("blend", other_final, 10, gain_blend, first_weight=0.25),
+    Strategy("wide", final, 16, gain_16),
+]
+router = StrategyRouter(first, options, allowance=10, max_pairs=16)
+decision = router.rank(query, texts)
+```
+
+The router runs all gain predictors and at most one final scorer.
+Among affordable options meeting their thresholds it takes the largest
+positive gain, breaking ties by smaller shortlist and then input order.
+A skipped decision has `strategy=None`. Set `max_pairs=10` to exclude
+larger calls even after credit accumulates. All shortlists must fit
+the input, and fusion requires a shortlist smaller than the input.
+A pair cap cannot enforce a time limit across models of different sizes.
