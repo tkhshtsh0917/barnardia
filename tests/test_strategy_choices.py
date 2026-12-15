@@ -9,7 +9,7 @@ DOCS = ["1", "2", "3", "4"]
 
 
 def score(query, docs):
-    return {"score": torch.tensor([float(d) for d in docs])}
+    return {"score": torch.tensor([float(d) for d in docs], dtype=torch.float32)}
 
 
 def option(name, width, gain):
@@ -53,3 +53,25 @@ def test_invalid_option_cannot_fund_next_request():
 def test_ambiguous_strategies_are_rejected():
     with pytest.raises(ValueError, match="unique"):
         StrategyRouter(score, [option("x", 1, 1.0), option("x", 2, 2.0)], allowance=1, max_pairs=1)
+
+
+def test_full_width_retains_raw_final_scores():
+    def tied(query, docs):
+        return {"score": torch.full((len(docs),), 0.1)}
+
+    strategy = Strategy("all", tied, 4, lambda prior: 1.0)
+    router = StrategyRouter(score, [strategy], allowance=4, max_pairs=4)
+    assert torch.equal(router.rank("q", DOCS).scores, torch.full((4,), 0.1))
+
+
+def test_low_precision_defaults_preserve_distinct_ordinal_scores():
+    docs = list(map(str, range(259)))
+    router = StrategyRouter(score, [option("top", 2, 1.0)], allowance=2, max_pairs=2)
+    default = torch.get_default_dtype()
+    try:
+        torch.set_default_dtype(torch.bfloat16)
+        result = router.rank("q", docs)
+    finally:
+        torch.set_default_dtype(default)
+
+    assert result.scores.argsort(descending=True, stable=True)[:2].tolist() == [258, 257]

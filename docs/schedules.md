@@ -157,8 +157,9 @@ for query, texts in requests:
 Each scorer takes a query and a list of texts and returns a dictionary
 with one finite `score` tensor of shape `[len(texts)]`. Use the same models,
 truncation, shortlist and preprocessing for labeling and serving.
-The skipped path returns preliminary scores. The refined path returns
-ordinal scores with the preliminary tail preserved. Compare ranks within
+The skipped path returns preliminary scores. A proper shortlist returns
+ordinal scores with the preliminary tail preserved. A full-width final
+call returns the final model’s raw scores, including any ties. Compare ranks within
 a request only.
 
 Use one instance per sequential stream. Every validated prediction adds

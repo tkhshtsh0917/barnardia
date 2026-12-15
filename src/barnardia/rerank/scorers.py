@@ -121,7 +121,7 @@ def cascade_scorer(first: Scorer, final: Scorer, shortlist: int, *, first_weight
         top = chosen[torch.argsort(refined, descending=True, stable=True)]
 
         order = torch.cat((top, initial[shortlist:]))
-        ranks = torch.empty(len(texts))
+        ranks = torch.empty(len(texts), dtype=torch.float32)
         ranks[order] = torch.arange(len(texts), 0, -1, dtype=ranks.dtype)
 
         return {"score": ranks}
