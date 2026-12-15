@@ -17,6 +17,7 @@ from .checkpoint import load_training_model
 from .data import judged_panels, load_split
 from .fit import fit, pair_batches
 from .output import publish_directory
+from .panel_teacher import read_panel_scores
 
 
 def parser_for(prog: str | None) -> argparse.ArgumentParser:
@@ -51,11 +52,11 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     parser = parser_for(prog)
     args = parser.parse_args(argv)
     if args.modes is None:
-        args.modes = ["supervised"] if args.train_panel else ["supervised", "distilled"]
+        args.modes = ["supervised"] if args.train_panel and not args.teacher else ["supervised", "distilled"]
     if bool(args.train_panel) != bool(args.validation_panel):
         parser.error("supply --train-panel and --validation-panel together")
-    if args.train_panel and ("distilled" in args.modes or args.teacher):
-        parser.error("distillation currently requires --features")
+    if args.train_panel and args.teacher and "distilled" not in args.modes:
+        parser.error("--teacher requires distilled mode")
     if min(args.epochs, args.threads, args.batch_queries, args.max_length) < 1:
         parser.error("epochs, threads, batch size and length must be positive")
     if args.set_size is not None and args.set_size < 1:
@@ -76,11 +77,13 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     if "setwise" in args.objectives and args.set_size >= width:
         parser.error("--set-size must be smaller than the training window width")
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
-    teacher = (
-        teacher_distribution(read_teacher(args.features, args.teacher, "train"))
-        if "distilled" in args.modes
-        else None
-    )
+    teacher = metadata = None
+    if "distilled" in args.modes:
+        if args.train_panel:
+            scores, metadata = read_panel_scores(args.teacher, panels["train"], raw_splits[0][2].shape)
+        else:
+            scores = read_teacher(args.features, args.teacher, "train")
+        teacher = teacher_distribution(scores)
 
     try:
         model = load_training_model(args.model)
@@ -105,6 +108,9 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         "train_queries": len(splits[0][1]),
         "arms": {},
     }
+    if metadata is not None:
+        report["teacher"] = metadata
+
     with publish_directory(args.output) as output:
         report["arms"] = train_arms(args, tokenizer, splits, teacher, output)
         (output / "training.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

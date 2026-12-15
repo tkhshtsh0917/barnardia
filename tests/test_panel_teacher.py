@@ -1,0 +1,79 @@
+"""Exercise panel distillation with the installed package."""
+
+import json
+from hashlib import sha256
+
+import pytest
+import torch
+from test_cross_cli_workflow import snapshot_at, write_panel
+from test_cross_context import run
+
+from barnardia.train.encoders.cross.panel_teacher import read_panel_scores
+
+
+def test_distill_panel_and_retry_after_mismatch(tmp_path):
+    base, teacher, output = (tmp_path / name for name in ("base", "teacher", "run"))
+    train, valid = tmp_path / "train.jsonl", tmp_path / "valid.jsonl"
+    snapshot_at(base, "bert")
+    write_panel(train, "training query")
+    write_panel(valid, "validation query")
+
+    args = ("--model", base, "--train-panel", train)
+    result = run("barnardia.train.encoders.cross.teacher", *args, "--output", teacher)
+    assert result.returncode == 0, result.stderr
+
+    command = (
+        "barnardia",
+        "train",
+        "cross",
+        *args,
+        "--validation-panel",
+        valid,
+        "--teacher",
+        teacher,
+        "--modes",
+        "distilled",
+        "--output",
+        output,
+        "--epochs",
+        "1",
+        "--seeds",
+        "42",
+    )
+    original = train.read_bytes()
+    row = json.loads(original)
+    row["candidates"].reverse()
+    train.write_text(json.dumps(row) + "\n")
+
+    failure = run(*command)
+    assert failure.returncode != 0
+    assert "does not match" in failure.stderr
+    assert not output.exists()
+
+    train.write_bytes(original)
+    result = run(*command)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((output / "training.json").read_bytes())
+    assert report["teacher"]["panel_sha256"] == sha256(original).hexdigest()
+    assert set(report["arms"]) == {"listwise-distilled", "setwise-distilled"}
+
+
+@pytest.mark.parametrize("scores", [torch.ones(2, 3), torch.ones(1, 3).long(), torch.full((1, 3), torch.nan)])
+def test_invalid_panel_scores(tmp_path, scores):
+    path = tmp_path / "train.pt"
+    torch.save(scores, path)
+    metadata = dict(
+        format="panel-v1",
+        panel_sha256="a" * 64,
+        max_length=128,
+        model_sha256="b" * 64,
+        scores_sha256=sha256(path.read_bytes()).hexdigest(),
+    )
+    (tmp_path / "metadata.json").write_text(json.dumps(metadata))
+
+    with pytest.raises(ValueError, match="invalid teacher scores"):
+        read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))
+
+    path.write_bytes(b"damaged")
+    with pytest.raises(ValueError, match="digest"):
+        read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))

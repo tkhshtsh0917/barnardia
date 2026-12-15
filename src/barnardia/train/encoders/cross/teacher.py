@@ -15,11 +15,15 @@ from barnardia.train.features.jqara import read_groups
 
 from .checkpoint import load_inference_model
 from .data import inputs_for
+from .panel_teacher import write_panel_scores
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("features", "model", "output"):
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--features", type=Path)
+    source.add_argument("--train-panel", type=Path)
+    for flag in ("model", "output"):
         parser.add_argument(f"--{flag}", type=Path, required=True)
     parser.add_argument("--max-length", type=int, default=256)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -77,7 +81,8 @@ def main() -> None:
     with TemporaryDirectory(prefix=".barnardia-teacher-", dir=args.output.parent) as directory:
         staging = Path(directory) / "scores"
         staging.mkdir()
-        write_scores(args, model, tokenizer, max_length, staging)
+        writer = write_panel_scores if args.train_panel else write_scores
+        writer(args, model, tokenizer, max_length, staging)
 
         if args.output.exists() or args.output.is_symlink():
             raise SystemExit(f"output exists: {args.output}")
