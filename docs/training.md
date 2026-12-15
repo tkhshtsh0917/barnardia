@@ -719,3 +719,15 @@ boolean sufficiency labels and a shared vector of position weights.
 With uniform weights it matches the fixed-set target on the full row.
 A nonuniform prior is an experimental reward. Verify its ranking against
 actual grounded answers and abstentions from a held-out reader.
+
+### Training a shortlist
+
+Use `barnardia.train.shortlist.shortlist_loss(scores, positives, k)` with
+fully judged windows containing both classes. It compares each required
+positive to the highest-scoring negative that must stay below it to reach
+maximum recall. When positives exceed the budget, only the best k receive
+gradients. The loss does not order the retained documents by graded relevance.
+
+Measure both per-query recall at the deployed cutoff and the final ranking
+after the second stage. A query can retain one answer while losing other
+valuable evidence. Keep unjudged alternatives out of the negative pool.
