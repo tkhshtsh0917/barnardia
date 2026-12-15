@@ -52,3 +52,12 @@ def test_switches_by_query_and_not_by_document_order():
     assert first.choose(3 * x) == "blend"
     assert first.choose(x.flip(0)) == "skip"
     assert torch.equal(first.coefficients, second.coefficients)
+
+
+def test_calibration_keeps_cpu_tensors_with_another_default_device():
+    x = torch.ones(2, 50)
+    values = {"base": torch.zeros(2), "other": torch.ones(2)}
+    groups = torch.arange(2)
+    with torch.device("meta"):
+        policy = CalibratedPolicy.fit(x, values, groups, fallback="base")
+        assert policy.choose(x[0]) == "other"

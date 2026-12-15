@@ -42,7 +42,7 @@ def _coefficients(features: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
     scale = features.std(0, correction=0).clamp_min(1e-8)
     x = (features - center) / scale
     target = delta.mean(0)
-    gram = x.T @ x + 10 * torch.eye(x.shape[1], dtype=x.dtype)
+    gram = x.T @ x + 10 * torch.eye(x.shape[1], dtype=x.dtype, device=x.device)
     slopes = torch.linalg.solve(gram, x.T @ (delta - target)) / scale[:, None]
     return torch.vstack((slopes, target - center @ slopes))
 
@@ -76,7 +76,7 @@ class CalibratedPolicy:
             raise ValueError("expected at least two distinct groups")
 
         rng = torch.Generator().manual_seed(seed)
-        draws = torch.randint(len(members), (256, len(members)), generator=rng)
+        draws = torch.randint(len(members), (256, len(members)), generator=rng, device=x.device)
         fits = []
         for draw in draws.tolist():
             rows = torch.cat([members[i] for i in draw])

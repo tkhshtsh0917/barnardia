@@ -50,7 +50,7 @@ class GainModel:
         center = features.mean(0)
         scale = features.std(0, correction=0).clamp_min(1e-8)
         x = (features - center) / scale
-        gram = x.T @ x + 10 * torch.eye(x.shape[1], dtype=x.dtype)
+        gram = x.T @ x + 10 * torch.eye(x.shape[1], dtype=x.dtype, device=x.device)
         weights = torch.linalg.solve(gram, x.T @ (target - target.mean()))
         if not weights.isfinite().all():
             raise ValueError("unstable gain fit")
