@@ -71,3 +71,6 @@ reveal sensitive information and is not signed. Replay checks the schedule
 and permutations, not the model identity or the truth of its predictions.
 Use the Python replay method above for local traces. The HTTP replay command
 uses a different format.
+
+When top_k is omitted, add the candidate count as top_k to the replay
+request. For Deal, specify a top_k that fits the final window.

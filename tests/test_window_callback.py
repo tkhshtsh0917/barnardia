@@ -105,3 +105,16 @@ def test_record_and_replay_preserve_local_window_order():
     trace["calls"][0]["ids"] = ["a", "a"]
     with pytest.raises(ValueError, match="permutation"):
         WindowReranker.replay(request, trace)
+
+
+def test_record_rejects_unreplayable_permutation():
+    request = {
+        "query": "question",
+        "candidates": [{"id": key, "text": key} for key in "abcd"],
+        "schedule": "deal",
+        "window_size": 2,
+        "quota": 1,
+        "top_k": 2,
+    }
+    with pytest.raises(ValueError, match="permutation"):
+        WindowReranker(lambda query, pairs: ["a", "a"]).record(request)

@@ -47,7 +47,9 @@ class WindowReranker:
 
         def observe(query, pairs):
             fingerprint = _fingerprint(pairs)
+            expected = sorted(key for key, _ in pairs)
             ids = self.rank_window(query, pairs)
+            _validate_order(ids, expected)
             calls.append({"window": fingerprint, "ids": list(ids)})
             return ids
 
@@ -70,10 +72,7 @@ class WindowReranker:
             if not isinstance(call, dict) or call.get("window") != _fingerprint(pairs):
                 raise ValueError("local trace does not match window")
             ids = call.get("ids")
-            if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-                raise ValueError("invalid recorded IDs")
-            if sorted(ids) != sorted(key for key, _ in pairs):
-                raise ValueError("recorded IDs must be a permutation")
+            _validate_order(ids, sorted(key for key, _ in pairs))
             return ids
 
         result = WindowReranker(observe).rerank(request)
@@ -87,3 +86,10 @@ def _fingerprint(value: Any) -> str:
 
     encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return sha256(encoded.encode()).hexdigest()
+
+
+def _validate_order(ids, expected):
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError("invalid recorded IDs")
+    if sorted(ids) != expected:
+        raise ValueError("recorded IDs must be a permutation")

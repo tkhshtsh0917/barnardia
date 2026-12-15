@@ -245,3 +245,18 @@ def test_cross_window_schedule_counts_repeated_candidates(tmp_path, monkeypatch)
     report = json.loads((out / "data.json").read_text())
     assert report["rows"][0]["scored_pairs"] == 8
     assert report["schedule"]["stride"] == 2
+
+
+def test_window_defaults_and_limits_match_direct_ranking():
+    from barnardia.rerank.local_cross import WindowedCrossEncoder
+
+    def rank(request):
+        return {"ids": [d["id"] for d in request["candidates"]]}
+
+    run = WindowedCrossEncoder(rank, {"schedule": "sliding", "window_size": 2, "stride": 1})
+    request = {"query": "q", "candidates": [{"id": key, "text": key} for key in "abc"]}
+    assert run(request)["ids"] == list("abc")
+    assert run.record(request)["result"] == run(request)
+    for k in [True, 0, -1, 4]:
+        with pytest.raises(ValueError, match="top_k"):
+            run({**request, "top_k": k})

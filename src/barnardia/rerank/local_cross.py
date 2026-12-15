@@ -9,6 +9,19 @@ from .scorers import cross_pipeline
 from .set_head import MAX_CANDIDATES
 
 
+def _validated(request):
+    if not isinstance(request, dict) or request.keys() - {"query", "candidates", "top_k"}:
+        raise ValueError("expected query, candidates and optional top_k")
+    query, documents = validate_request(request)
+    count = len(documents)
+    if count > 1000:
+        raise ValueError("supply at most 1000 candidates")
+    top_k = request.get("top_k", count)
+    if type(top_k) is not int or not 1 <= top_k <= count:
+        raise ValueError("top_k must be a positive integer within the candidate count")
+    return query, documents, top_k
+
+
 class LocalCrossEncoder:
     def __init__(
         self, model, *, final_model=None, shortlist=None, first_weight=0.0, set_head=None, device="cpu"
@@ -26,18 +39,9 @@ class LocalCrossEncoder:
         self.lock = Lock()
 
     def __call__(self, request):
-        if not isinstance(request, dict) or request.keys() - {"query", "candidates", "top_k"}:
-            raise ValueError("expected query, candidates and optional top_k")
-
-        query, documents = validate_request(request)
-        count = len(documents)
-        top_k = request.get("top_k", count)
-        if self.set_only and count > MAX_CANDIDATES:
+        query, documents, top_k = _validated(request)
+        if self.set_only and len(documents) > MAX_CANDIDATES:
             raise ValueError(f"set head accepts at most {MAX_CANDIDATES} candidates")
-        if count > 1000:
-            raise ValueError("supply at most 1000 candidates")
-        if type(top_k) is not int or not 1 <= top_k <= count:
-            raise ValueError("top_k must be a positive integer within the candidate count")
 
         texts = [document["text"] for document in documents]
         with self.lock:
@@ -70,12 +74,8 @@ class WindowedCrossEncoder:
         return self.encoder({"query": query, "candidates": candidates})["ids"]
 
     def _request(self, request):
-        if not isinstance(request, dict) or request.keys() - {"query", "candidates", "top_k"}:
-            raise ValueError("expected query, candidates and optional top_k")
-        _, docs = validate_request(request)
-        if len(docs) > 1000:
-            raise ValueError("supply at most 1000 candidates")
-        return {**request, **self.options}
+        _, _, top_k = _validated(request)
+        return {**request, **self.options, "top_k": top_k}
 
     def __call__(self, request):
         return self.scheduler.rerank(self._request(request))
