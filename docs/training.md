@@ -741,3 +741,26 @@ Remove ineligible documents before assembling the prompt. An incorrect reference
 can move to a unique supported passage containing the quote. Ambiguous repairs
 return `None`. A match only locates text. Evaluate answer accuracy, incorrect
 references and lost correct answers separately on held-out content.
+
+### Reading questions separately
+
+For multi-part queries, estimate support for every question and passage.
+Use the original column order even when the shortlist changes.
+
+```python
+from barnardia.evidence.support import plan_single_reads
+
+support = [[0.2, 0.4, 0.9], [0.1, 0.3, 0.2]]
+sources = plan_single_reads(support, [2, 0], threshold=0.5)
+assert sources == (2, None)
+```
+
+Send each question with its assigned passage and keep that original
+index for attribution. Skip questions without a source. Calibrate the
+threshold on held-out queries that include missing evidence. Measure
+total calls and latency, since two questions can require two reads.
+This approach is unsuitable when a single answer needs multiple documents.
+Use literal quote checks only when the reader must copy text verbatim.
+A paraphrase can be correct without containing an exact span.
+PY
+ruff format tests/test_single_reads.py src/barnardia/evidence/support.py; cp src/barnardia/evidence/support.py "$T/barnardia/evidence/"; python -m pytest -q tests/test_single_reads.py; tail -3 "$T/../finals.log"; date
