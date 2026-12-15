@@ -8,7 +8,7 @@ import torch
 from test_cross_cli_workflow import snapshot_at, write_panel
 from test_cross_context import run
 
-from barnardia.train.encoders.cross.export import from_run
+from barnardia.train.encoders.cross.export import from_run, main
 from barnardia.train.encoders.cross.panel_teacher import read_panel_scores
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
@@ -175,3 +175,17 @@ def test_detect_relabelled_teacher_scores(tmp_path, field, value):
 
     with pytest.raises(ValueError, match="teacher provenance"):
         read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))
+
+
+@pytest.mark.parametrize("runs", [[None], [42], ["invalid"], {}, None])
+def test_malformed_run_is_a_cli_usage_error(tmp_path, runs, capsys):
+
+    report = {"base": str(tmp_path), "max_length": 12, "arms": {"a": {"runs": runs}}}
+    (tmp_path / "training.json").write_text(json.dumps(report))
+    output = tmp_path / "export"
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--training", str(tmp_path), "--seed", "1", "--output", str(output)])
+    assert exc.value.code == 2
+    assert "invalid seed" in capsys.readouterr().err
+    assert not output.exists()

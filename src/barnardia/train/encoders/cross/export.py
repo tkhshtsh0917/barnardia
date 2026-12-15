@@ -47,7 +47,11 @@ def _run_settings(
         selected = arms[arm]["chosen"]
     else:
         runs = arms[arm]["runs"]
-        if type(seed) is not int or any(type(run.get("seed")) is not int for run in runs):
+        if (
+            type(seed) is not int
+            or not isinstance(runs, list)
+            or any(not isinstance(run, dict) or type(run.get("seed")) is not int for run in runs)
+        ):
             raise ValueError("invalid seed in training.json")
         matches = [run for run in runs if run["seed"] == seed]
         if len(matches) != 1:
