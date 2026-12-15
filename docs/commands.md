@@ -300,3 +300,9 @@ Tune this finite, nonnegative coefficient for each retriever and logit scale.
 Leave it at zero for shuffled inputs or unranked pools. If every document
 fits in the shortlist, the preliminary stage is skipped. Window schedules
 cannot be combined with a local cascade.
+
+Within a single local cross-encoder query, exact duplicate texts share the
+first occurrence's logit before score blending. The ordinary set head also
+keeps duplicates in its input and ties their output scores. This prevents
+numerical noise from splitting identical texts. Anchored heads retain their
+explicit ordinal positions. No tolerance is applied to different texts.

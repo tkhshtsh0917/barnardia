@@ -56,3 +56,17 @@ def score(
             raise ValueError("cross-encoder must return one finite score per pair")
         scores[ids] = logits[:, 0].float().cpu()
     return scores
+
+
+def tie_identical_texts(texts: list[str], scores: torch.Tensor) -> torch.Tensor:
+    """Reuse the first score for exact duplicates within a single query.
+
+    Tiny row-dependent differences can become large after standardization.
+    Keep every row in the model input so attention still sees the full set.
+    """
+    if len(set(texts)) == len(texts):
+        return scores
+
+    first: dict[str, int] = {}
+    indices = [first.setdefault(text, i) for i, text in enumerate(texts)]
+    return scores[indices]

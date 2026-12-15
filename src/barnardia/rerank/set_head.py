@@ -8,6 +8,8 @@ from torch import nn
 
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
+from .cross_encoder import tie_identical_texts
+
 MAX_CANDIDATES = 16
 FORMAT = "barnardia.set-head.v1"
 ANCHORED_FORMAT = "barnardia.anchored-set-head.v1"
@@ -123,6 +125,9 @@ def set_scorer(model, tokenizer, head: SetHead | AnchoredSetHead, device: str, l
         scores = head(features.unsqueeze(0))[0]
         if not scores.isfinite().all():
             raise ValueError("nonfinite set scores")
+        # Anchored heads already return unique ordinal positions.
+        if isinstance(head, SetHead):
+            scores = tie_identical_texts(texts, scores)
         return {"score": scores}
 
     return run

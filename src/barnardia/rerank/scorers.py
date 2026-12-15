@@ -12,7 +12,7 @@ from barnardia.train.encoders.embedding.formats import head_recipe
 from barnardia.train.encoders.embedding.head import RankingHead
 from barnardia.train.encoders.embedding.snapshot import verify_snapshot
 
-from .cross_encoder import pair_token_limit, score
+from .cross_encoder import pair_token_limit, score, tie_identical_texts
 from .retrieval import shortlist_order, validate_weight
 
 Scores = dict[str, torch.Tensor]
@@ -47,7 +47,8 @@ def cross_scorer(
         return set_scorer(model, tokenizer, head, device, max_length)
 
     def run(query: str, texts: list[str]) -> Scores:
-        return {"score": score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)}
+        values = score(model, tokenizer, [query] * len(texts), texts, 32, max_length, device)
+        return {"score": tie_identical_texts(texts, values)}
 
     return run
 

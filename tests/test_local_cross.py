@@ -262,3 +262,27 @@ def test_window_defaults_and_limits_match_direct_ranking():
     for k in [True, 0, -1, 4]:
         with pytest.raises(ValueError, match="top_k"):
             run({**request, "top_k": k})
+
+
+def test_duplicate_logits_stay_tied_before_finalist_standardization(tmp_path, monkeypatch):
+    from barnardia.rerank import scorers
+
+    make_snapshot(tmp_path)
+    config = AutoConfig.from_pretrained(tmp_path, num_labels=1, max_position_embeddings=32)
+    AutoModelForSequenceClassification.from_config(config).save_pretrained(tmp_path)
+    path = tmp_path / "set.pt"
+    torch.save(make_head(tmp_path), path)
+
+    # Force row-dependent roundoff in both stages independent of BLAS or CPU.
+    nearby = torch.nextafter(torch.tensor(1.0), torch.tensor(2.0))
+    monkeypatch.setattr(scorers, "score", lambda *args: torch.tensor([1.0, nearby, nearby]))
+    monkeypatch.setattr(SetHead, "forward", lambda self, features: torch.tensor([[1.0, nearby]]))
+
+    first = cross_scorer(tmp_path, "cpu")
+    final = cross_scorer(tmp_path, "cpu", set_head=path)
+    texts = ["a", "a", "b"]
+    assert first("q", texts)["score"].tolist() == [1.0, 1.0, nearby.item()]
+    assert final("q", texts[:2])["score"].tolist() == [1.0, 1.0]
+
+    cascade = scorers.cascade_scorer(first, final, 2, first_weight=0.25, retrieval_weight=0.125)
+    assert cascade("q", texts)["score"].tolist() == [3.0, 2.0, 1.0]
