@@ -731,3 +731,13 @@ gradients. The loss does not order the retained documents by graded relevance.
 Measure both per-query recall at the deployed cutoff and the final ranking
 after the second stage. A query can retain one answer while losing other
 valuable evidence. Keep unjudged alternatives out of the negative pool.
+
+### Checking extractive reader outputs
+
+For short literal answers, call
+`barnardia.evidence.quotes.resolve_quote(quote, passages, citation, support, threshold=0.5)`.
+Use the exact reader order and zero-based indices. Pass `None` for an abstention.
+Remove ineligible documents before assembling the prompt. An incorrect reference
+can move to a unique supported passage containing the quote. Ambiguous repairs
+return `None`. A match only locates text. Evaluate answer accuracy, incorrect
+references and lost correct answers separately on held-out content.
