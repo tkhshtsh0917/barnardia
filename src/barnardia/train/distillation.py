@@ -51,3 +51,29 @@ def top_set_distribution(scores: torch.Tensor, k: int) -> torch.Tensor:
     targets.scatter_(1, order[:, :1], 0.5)
     targets.scatter_(1, order[:, 1:k], 0.5 / (k - 1))
     return targets
+
+
+def replace_suspect_negatives(teacher: torch.Tensor, *, only_reversals: bool = False) -> torch.Tensor:
+    """Select a training window with one reserve negative per query.
+
+    Columns are the positive, current negatives, then a reserve negative.
+    Replace the highest-scoring current negative, breaking ties from the left.
+    Set only_reversals to replace it only if it ties or outranks the positive.
+    The teacher flags candidates for review and cannot certify their labels.
+
+    Returns:
+        Column indices for gathering matching features, scores and labels.
+    """
+    if teacher.ndim != 2 or teacher.size(0) == 0 or teacher.size(1) < 3:
+        raise ValueError("expected a positive, current negatives and a reserve")
+    if not teacher.is_floating_point() or not teacher.isfinite().all():
+        raise ValueError("expected finite floating teacher scores")
+
+    rows, width = teacher.shape
+    columns = torch.arange(width - 1, device=teacher.device).expand(rows, -1)
+    score, index = teacher[:, 1:-1].max(dim=1, keepdim=True)
+    replace = columns == index + 1
+    if only_reversals:
+        replace &= score >= teacher[:, :1]
+
+    return columns.masked_fill(replace, width - 1)

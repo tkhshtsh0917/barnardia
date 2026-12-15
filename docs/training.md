@@ -659,3 +659,14 @@ Load the returned dictionary into the matching module with strict key checks.
 Verify the base revision and tokenizer separately. Keep buffers and optimizer
 state out of the average. Evaluate the merged model on held-out queries before
 deploying it. The merged model needs only one forward pass.
+
+### Audit potential false negatives
+
+Place one positive first, the current negatives next, and a separate reserve
+negative last. Pass the aligned teacher logits to
+`barnardia.train.distillation.replace_suspect_negatives`. Use the returned
+indices with `gather(1, indices)` on each score and label matrix. The reserve
+replaces the highest-scoring current negative. With `only_reversals=True`,
+the replacement requires a tie with or a win over the positive. Check the
+removed examples for valid hard negatives and compare against random swaps
+before adopting the policy.
