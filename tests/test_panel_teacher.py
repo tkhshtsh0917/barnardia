@@ -59,6 +59,31 @@ def test_distill_panel_and_retry_after_mismatch(tmp_path):
     assert report["teacher"]["panel_sha256"] == sha256(original).hexdigest()
     assert set(report["arms"]) == {"listwise-distilled", "setwise-distilled"}
 
+    exported = tmp_path / "exported"
+    export = (
+        "barnardia",
+        "train",
+        "export-cross",
+        "--training",
+        output,
+        "--arm",
+        "listwise-distilled",
+        "--seed",
+        "42",
+        "--output",
+        exported,
+    )
+    metadata = output / "training.json"
+    metadata.write_text(json.dumps({**report, "max_length": 12}))
+    failure = run(*export)
+    assert failure.returncode != 0
+    assert "effective length" in failure.stderr
+    assert not exported.exists()
+
+    metadata.write_text(json.dumps(report))
+    success = run(*export)
+    assert success.returncode == 0, success.stderr
+
 
 @pytest.mark.parametrize("scores", [torch.ones(2, 3), torch.ones(1, 3).long(), torch.full((1, 3), torch.nan)])
 def test_invalid_panel_scores(tmp_path, scores):

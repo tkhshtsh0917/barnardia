@@ -16,6 +16,13 @@ from .output import publish_directory
 def from_run(
     directory: Path, model: Path | None, arm: str | None, seed: int | None = None
 ) -> tuple[Path, Path, int]:
+    """Resolve the base, selected checkpoint and effective training limit."""
+    return _run_settings(directory, model, arm, seed)[:3]
+
+
+def _run_settings(
+    directory: Path, model: Path | None, arm: str | None, seed: int | None
+) -> tuple[Path, Path, int, int]:
     report = json.loads((directory / "training.json").read_text())
     arms = report["arms"]
     if arm is None:
@@ -28,6 +35,11 @@ def from_run(
     length = report.get("max_length")
     if type(length) is not int or length < 2:
         raise ValueError("invalid effective length in training.json")
+
+    # Older reports recorded only the effective limit.
+    requested = report.get("requested_max_length", length)
+    if type(requested) is not int or requested < length:
+        raise ValueError("invalid requested length in training.json")
 
     base = model or Path(report["base"])
     verify_snapshot(base, report.get("base_sha256"))
@@ -48,7 +60,7 @@ def from_run(
     checkpoint = (directory / selected["checkpoint"]).resolve()
     if not checkpoint.is_relative_to(directory.resolve()):
         raise ValueError("the checkpoint must be inside the training directory")
-    return base, checkpoint, length
+    return base, checkpoint, length, requested
 
 
 def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
@@ -67,10 +79,10 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         parser.error("--checkpoint requires --model and does not accept --arm")
 
     try:
-        base, checkpoint, length = (
-            from_run(args.training, args.model, args.arm, args.seed)
+        base, checkpoint, length, requested = (
+            _run_settings(args.training, args.model, args.arm, args.seed)
             if args.training
-            else (args.model, args.checkpoint, None)
+            else (args.model, args.checkpoint, None, None)
         )
     except (ValueError, OSError, KeyError, TypeError) as error:
         parser.error(str(error))
@@ -78,8 +90,8 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
     if length is not None:
         try:
-            if pair_token_limit(model, tokenizer, length) != length:
-                parser.error("effective length exceeds the model or tokenizer limit")
+            if pair_token_limit(model, tokenizer, requested) != length:
+                parser.error("effective length does not match the requested and model limits")
         except ValueError as error:
             parser.error(str(error))
         tokenizer.model_max_length = min(tokenizer.model_max_length, length)
