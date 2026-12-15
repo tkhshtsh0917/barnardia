@@ -762,8 +762,7 @@ total calls and latency, since two questions can require two reads.
 This approach is unsuitable when a single answer needs multiple documents.
 Use literal quote checks only when the reader must copy text verbatim.
 A paraphrase can be correct without containing an exact span.
-PY
-ruff format tests/test_single_reads.py src/barnardia/evidence/support.py; cp src/barnardia/evidence/support.py "$T/barnardia/evidence/"; python -m pytest -q tests/test_single_reads.py; tail -3 "$T/../finals.log"; date
+
 ## Experimental finalist correction
 
 `barnardia.rerank.interaction.FinalistHead` learns a bounded correction
