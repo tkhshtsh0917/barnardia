@@ -217,3 +217,22 @@ The selector uses the fifth percentile of estimated gains from 256
 group bootstrap fits. It prefers the fallback on ties. This heuristic
 does not guarantee accuracy on unseen domains. Keep evaluation queries
 separate and compare both options against the fallback.
+
+## Combine retrieval results before scheduling
+
+If a relevant document never reaches the reranker, try combining two ranked
+ID lists from separate retrievers. Both lists must use the same IDs for
+the same content. The experimental Python helper runs locally.
+
+```python
+from barnardia.rerank.fusion import fuse_rankings
+
+ids = fuse_rankings([["a", "b"], ["c", "b"]], weights=[1, 2], k=60, limit=2)
+assert ids == ["b", "c"]
+```
+
+Each list adds its weight divided by `k + rank` with ranks starting at one.
+A missing ID contributes zero. Repeated IDs within a list are invalid.
+Ties follow first appearance. Fetch candidate text in the resulting order.
+Tune weights on development queries. Compare against the strongest single
+retriever and account for embedding, indexing and search costs separately.
