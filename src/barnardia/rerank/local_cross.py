@@ -10,11 +10,18 @@ from .set_head import MAX_CANDIDATES
 
 
 class LocalCrossEncoder:
-    def __init__(self, model, *, final_model=None, shortlist=None, set_head=None, device="cpu"):
+    def __init__(
+        self, model, *, final_model=None, shortlist=None, first_weight=0.0, set_head=None, device="cpu"
+    ):
         torch.set_num_threads(4)
         self.set_only = set_head is not None and final_model is None
         self.scorer = cross_pipeline(
-            model, device, final_model=final_model, shortlist=shortlist, set_head=set_head
+            model,
+            device,
+            final_model=final_model,
+            shortlist=shortlist,
+            first_weight=first_weight,
+            set_head=set_head,
         )
         self.lock = Lock()
 
@@ -54,5 +61,6 @@ def load_cross_encoder(args):
         final_model=args.final_model,
         set_head=args.set_head,
         shortlist=args.shortlist,
+        first_weight=args.first_weight,
         device=args.device or "cpu",
     )

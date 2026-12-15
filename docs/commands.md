@@ -270,3 +270,19 @@ One passage may cover several intents. The selector stops at the limit or
 when no passage adds coverage. Missing indices can trigger another retrieval
 or an explicit abstention. The estimates come from the caller. This helper
 does not validate facts or change the default reranking CLI.
+
+## Reuse preliminary scores in a local cascade
+
+Add `--first-weight 0.25` to a local `--cross-encoder` command with
+`--final-model` and `--shortlist 32`. Use the same flags with `rerank`,
+`serve`, and `bench --kind local`. For `bench --kind cross`, specify
+the first model with `--model`. Save these arguments alongside both snapshot
+digests to reproduce a run.
+
+Only finalists are blended. Each stage is centered and divided by its
+population standard deviation on those finalists. A constant stage contributes
+zero. A weight of 0.25 gives the preliminary scores 25% and the final scores
+75%. The tail keeps its first-stage order. The default of zero preserves the
+original final ranking. When the input fits in the shortlist, only the final
+model runs. No additional model calls are made. Choose the weight on held-out
+development data before comparing runs.

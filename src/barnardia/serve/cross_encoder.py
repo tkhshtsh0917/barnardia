@@ -114,6 +114,12 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--set-head", type=Path)
     parser.add_argument("--final-model", type=Path)
+    parser.add_argument(
+        "--first-weight",
+        type=float,
+        default=0.0,
+        help="First-stage weight on standardized finalist scores [0, 1)",
+    )
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--port", type=int, default=18087)
@@ -121,6 +127,8 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
 
+    if not 0 <= args.first_weight < 1 or (args.first_weight and args.final_model is None):
+        parser.error("--first-weight requires a cascade and must be in [0, 1)")
     if min(args.threads, args.port) < 1 or (args.max_length is not None and args.max_length < 1):
         parser.error("length, threads and port must be positive")
     if args.final_model is not None or args.shortlist is not None:
@@ -133,6 +141,7 @@ def main() -> None:
         args.device,
         final_model=args.final_model,
         shortlist=args.shortlist,
+        first_weight=args.first_weight,
         max_length=args.max_length,
         checkpoint=args.checkpoint,
         set_head=args.set_head,

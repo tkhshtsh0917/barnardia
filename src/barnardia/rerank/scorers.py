@@ -57,6 +57,7 @@ def cross_pipeline(
     *,
     final_model: Path | None = None,
     shortlist: int | None = None,
+    first_weight: float = 0.0,
     set_head: Path | None = None,
     max_length: int | None = None,
     checkpoint: Path | None = None,
@@ -65,6 +66,8 @@ def cross_pipeline(
     from .set_head import MAX_CANDIDATES
 
     if final_model is None:
+        if first_weight != 0:
+            raise ValueError("first weight requires a cascade")
         if shortlist is not None:
             raise ValueError("a shortlist requires a final model")
         return cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint, set_head=set_head)
@@ -76,23 +79,45 @@ def cross_pipeline(
 
     first = cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint)
     final = cross_scorer(final_model, device, max_length=max_length, set_head=set_head)
-    return cascade_scorer(first, final, shortlist)
+    return cascade_scorer(first, final, shortlist, first_weight=first_weight)
 
 
-def cascade_scorer(first: Scorer, final: Scorer, shortlist: int) -> Scorer:
+def _standardize(scores: torch.Tensor) -> torch.Tensor:
+    values = scores.to(device="cpu", dtype=torch.float64)
+    if values.ndim != 1 or not values.isfinite().all():
+        raise ValueError("expected a finite score vector")
+
+    scale = values.abs().max()
+    if scale == 0:
+        return values
+
+    scaled = values / scale
+    centered = scaled - scaled.mean()
+    deviation = scaled.std(correction=0)
+    return centered / deviation if deviation > 0 else torch.zeros_like(values)
+
+
+def cascade_scorer(first: Scorer, final: Scorer, shortlist: int, *, first_weight: float = 0.0) -> Scorer:
     """Return ordinal scores for the reranked shortlist and the first-stage tail."""
-    if shortlist < 1:
+    if type(first_weight) not in (int, float) or not 0 <= first_weight < 1:
+        raise ValueError("first weight must be in [0, 1)")
+    if type(shortlist) is not int or shortlist < 1:
         raise ValueError("shortlist must be positive")
 
     def run(query: str, texts: list[str]) -> Scores:
         if len(texts) <= shortlist:
             return final(query, texts)
 
-        initial = torch.argsort(first(query, texts)["score"], descending=True, stable=True)
+        prior = first(query, texts)["score"].cpu()
+        initial = torch.argsort(prior, descending=True, stable=True)
 
         # Give the final model the same relative input order as the full-panel baseline.
         chosen = initial[:shortlist].sort().values
         refined = final(query, [texts[i] for i in chosen])["score"]
+        if first_weight:
+            # Normalize on identical finalists, independent of the discarded tail.
+            refined = first_weight * _standardize(prior[chosen]) + (1 - first_weight) * _standardize(refined)
+
         top = chosen[torch.argsort(refined, descending=True, stable=True)]
 
         order = torch.cat((top, initial[shortlist:]))
