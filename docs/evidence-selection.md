@@ -601,3 +601,36 @@ Supply probabilities and boolean judgments for eligible sources only. Each
 row can have its own width. The rule balances selecting a sufficient passage
 on answerable questions and abstaining on unanswerable ones. Pass the result
 to `match_intents` unchanged. Never treat an unjudged source as a negative.
+
+## Read a shortlist one question at a time
+
+For questions that each have a single supporting passage, a reader can
+extract a short answer from one document at a time. The following example
+uses the Python library without a model. In an application, supply calibrated
+support estimates for each question and discard expired sources before
+building the shortlist.
+
+```python
+from barnardia.evidence.support import plan_single_reads
+
+documents = ["Old price list", "Returns within 14 days", "Ships on Mondays"]
+support = [[0.9, 0.1, 0.8], [0.9, 0.3, 0.2]]
+sources = plan_single_reads(support, [2, 1], threshold=0.5)
+assert sources == (2, None)
+assert documents[sources[0]] == "Ships on Mondays"
+```
+
+Send only the first question to the reader and keep its original source
+index. Report missing evidence for the second. Calibrate the threshold on
+examples with and without adequate evidence. Compare correct answers lost
+to abstention, incorrect references, total calls and latency.
+
+For a reader that returns verbatim spans and passage indices,
+`barnardia.evidence.quotes.resolve_quote` can identify a unique source
+within the passages shown to the reader. A literal match can also occur
+inside a larger number or in a sentence with different conditions.
+Validate units, number boundaries, exceptions and negation separately.
+Avoid this filter for paraphrases. Questions that need several sources
+should keep the full evidence set.
+
+See [training and evaluation](training.md) for the optional learning tools.
