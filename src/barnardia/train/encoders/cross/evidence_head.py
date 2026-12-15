@@ -37,6 +37,7 @@ class EvidenceHead(nn.Module):
 
 
 @lru_cache(maxsize=16)
+@torch.inference_mode(False)
 def _subsets(width: int, size: int) -> torch.Tensor:
     return torch.tensor(list(combinations(range(width), size)))
 

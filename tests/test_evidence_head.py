@@ -124,3 +124,18 @@ def test_training_requires_gradients(snapshot):
     encoder = EvidenceEncoder(snapshot, max_length=32)
     with torch.no_grad(), pytest.raises(ValueError, match="gradients"):
         encoder.training_features(("query",), ())
+
+
+def test_training_can_reuse_subset_indices_after_inference():
+    scores = torch.linspace(-1, 1, 11, requires_grad=True)
+    labels = torch.eye(11)[:2]
+
+    with torch.inference_mode():
+        expected = coverage_loss(scores, labels, 4)
+
+    loss = coverage_loss(scores, labels, 4)
+    loss.backward()
+
+    torch.testing.assert_close(loss, expected)
+    assert scores.grad.isfinite().all()
+    assert (scores.grad[:2] < 0).all()
