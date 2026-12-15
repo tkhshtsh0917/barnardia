@@ -36,3 +36,19 @@ def test_invalid_inputs():
         CalibratedPolicy.fit(scores, values, torch.arange(3), fallback="a")
     with pytest.raises(ValueError, match="finite"):
         domain_choice({**values, "b": torch.tensor([0.0, torch.nan])}, fallback="a")
+
+
+def test_switches_by_query_and_not_by_document_order():
+    x = torch.arange(50, dtype=torch.float32)
+    scores = torch.stack([x, x * 3] * 16)
+    gains = torch.tensor([1.0, -1.0] * 16)
+    values = {"skip": gains, "base": torch.zeros_like(gains), "blend": -gains}
+    groups = torch.arange(16).repeat_interleave(2)
+
+    first = CalibratedPolicy.fit(scores, values, groups, fallback="base", seed=9)
+    second = CalibratedPolicy.fit(scores, values, groups, fallback="base", seed=9)
+
+    assert first.choose(x) == "skip"
+    assert first.choose(3 * x) == "blend"
+    assert first.choose(x.flip(0)) == "skip"
+    assert torch.equal(first.coefficients, second.coefficients)
