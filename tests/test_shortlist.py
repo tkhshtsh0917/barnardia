@@ -46,3 +46,14 @@ def test_invalid_scores_and_labels():
 
     with pytest.raises(ValueError, match="boolean"):
         shortlist_loss(torch.ones(1, 2), torch.ones(1, 2), 1)
+
+
+def test_large_finite_penalties_have_a_representable_mean():
+    scores = torch.tensor([[-2e38, -2e38, 1e38]] * 2, requires_grad=True)
+    labels = torch.tensor([[True, True, False]] * 2)
+
+    loss = shortlist_loss(scores, labels, 2)
+    loss.backward()
+
+    assert loss.item() == pytest.approx(3e38)
+    assert scores.grad.isfinite().all()

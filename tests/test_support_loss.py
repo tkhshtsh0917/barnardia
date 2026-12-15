@@ -31,3 +31,13 @@ def test_rejects_invalid_scores() -> None:
         support_loss(x, x[0])
     with pytest.raises(ValueError, match="finite"):
         support_loss(x * torch.inf, x)
+
+
+def test_half_precision_support_uses_wider_accumulation():
+    logits = torch.full((1, 1, 1000), 70.0, dtype=torch.float16, requires_grad=True)
+
+    loss = support_loss(logits, torch.zeros_like(logits))
+    loss.backward()
+
+    assert loss.item() == pytest.approx(70.0)
+    assert (logits.grad > 0).all()

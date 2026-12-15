@@ -68,6 +68,7 @@ def support_loss(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     if not judged.any() or not ((targets[judged] >= 0) & (targets[judged] <= 1)).all():
         raise ValueError("expected judged support in [0, 1] or -1 for unjudged entries")
 
+    logits = logits.to(torch.promote_types(logits.dtype, torch.float32))
     labels = targets.masked_fill(~judged, 0).to(logits.dtype)
     losses = F.binary_cross_entropy_with_logits(logits, labels, reduction="none")
     counts = judged.sum(dim=-1)

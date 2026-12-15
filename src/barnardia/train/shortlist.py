@@ -42,4 +42,5 @@ def shortlist_loss(scores: torch.Tensor, positives: torch.Tensor, k: int) -> tor
     active = torch.arange(k, device=scores.device) < required
     gaps = (boundary - positive).masked_fill(~active, 0)
     penalties = F.softplus(gaps).masked_fill(~active, 0)
-    return (penalties.sum(dim=1, keepdim=True) / required).mean()
+    # Scale before reducing so a finite mean does not require a representable sum.
+    return (penalties / required / scores.size(0)).sum()
