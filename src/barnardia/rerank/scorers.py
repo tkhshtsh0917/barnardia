@@ -1,6 +1,7 @@
 """Load local models and create scorers shared by evaluation and serving."""
 
 from collections.abc import Callable
+from math import isfinite
 from pathlib import Path
 
 import torch
@@ -97,8 +98,12 @@ def _standardize(scores: torch.Tensor) -> torch.Tensor:
     return centered / deviation if deviation > 0 else torch.zeros_like(values)
 
 
-def cascade_scorer(first: Scorer, final: Scorer, shortlist: int, *, first_weight: float = 0.0) -> Scorer:
+def cascade_scorer(
+    first: Scorer, final: Scorer, shortlist: int, *, first_weight: float = 0.0, retrieval_weight: float = 0.0
+) -> Scorer:
     """Return ordinal scores for the reranked shortlist and the first-stage tail."""
+    if type(retrieval_weight) not in (int, float) or not isfinite(retrieval_weight) or retrieval_weight < 0:
+        raise ValueError("retrieval weight must be finite and nonnegative")
     if type(first_weight) not in (int, float) or not 0 <= first_weight < 1:
         raise ValueError("first weight must be in [0, 1)")
     if type(shortlist) is not int or shortlist < 1:
@@ -109,7 +114,15 @@ def cascade_scorer(first: Scorer, final: Scorer, shortlist: int, *, first_weight
             return final(query, texts)
 
         prior = first(query, texts)["score"].cpu()
-        initial = torch.argsort(prior, descending=True, stable=True)
+        selection = prior
+        if retrieval_weight:
+            # The request must be in retrieval order. Keep raw logits for finalist fusion.
+            ranks = torch.arange(1, len(texts) + 1, dtype=torch.float64, device="cpu")
+            selection = prior.double() - retrieval_weight * ranks.log2()
+            if not selection.isfinite().all():
+                raise ValueError("nonfinite retrieval-adjusted scores")
+
+        initial = torch.argsort(selection, descending=True, stable=True)
 
         # Give the final model the same relative input order as the full-panel baseline.
         chosen = initial[:shortlist].sort().values

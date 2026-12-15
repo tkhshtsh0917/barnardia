@@ -42,3 +42,25 @@ def test_constant_final_scores_and_short_panels():
 def test_invalid_fusion_weight(weight):
     with pytest.raises(ValueError, match="weight"):
         cascade_scorer(None, None, 2, first_weight=weight)
+
+
+def test_retrieval_prior_changes_only_selection():
+    calls = []
+
+    def first(query, texts):
+        return {"score": torch.tensor([1.0, 1.1, 1.2])}
+
+    def final(query, texts):
+        calls.append(texts)
+        return {"score": torch.zeros(2)}
+
+    run = cascade_scorer(first, final, 2, retrieval_weight=0.25, first_weight=0.5)
+    result = run("q", ["a", "b", "c"])
+    assert calls == [["a", "b"]]
+    assert result["score"].argsort(descending=True).tolist() == [1, 0, 2]
+
+
+@pytest.mark.parametrize("weight", [-1.0, float("inf"), float("nan"), True])
+def test_invalid_retrieval_weight(weight):
+    with pytest.raises(ValueError, match="retrieval weight"):
+        cascade_scorer(None, None, 2, retrieval_weight=weight)
