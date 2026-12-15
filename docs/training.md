@@ -670,3 +670,21 @@ replaces the highest-scoring current negative. With `only_reversals=True`,
 the replacement requires a tie with or a win over the positive. Check the
 removed examples for valid hard negatives and compare against random swaps
 before adopting the policy.
+
+### Adapt one encoder projection
+
+Use the Python helper below on a dense linear layer. Choose the target
+projection for your encoder, freeze the remaining parameters, and create
+the optimizer after installing the adapter.
+
+```python
+from barnardia.train.encoders.cross.adapter import LowRankProjection
+
+adapter = LowRankProjection(projection, rank=8, alpha=16)
+# Install the adapter in the encoder and train its down and up matrices.
+projection_for_inference = adapter.merged()
+```
+
+The update starts at zero. The adapter owns a frozen copy of the projection.
+Replace it with the merged layer before exporting the normal encoder state.
+Check score agreement on representative inputs at the deployment precision.
