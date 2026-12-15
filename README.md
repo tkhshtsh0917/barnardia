@@ -11,7 +11,7 @@ own reranker with the Python toolkit.
 - **Control model calls.** Set deadlines and budgets, get an explicit fallback
   when ranking is incomplete, and replay a recorded run.
 - **Select evidence and train models.** Use offline selectors for relevance,
-  diversity, and coverage, or train and evaluate listwise and setwise models.
+  diversity, and coverage, or train and distill listwise and setwise models on your own judged candidates.
 
 ## Try it
 

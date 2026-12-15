@@ -212,6 +212,50 @@ inference. Unexported models continue to use a default cap of 256 tokens.
 Use `--model` with export if you have moved the original snapshot.
 Keep the test panel separate from training and checkpoint selection.
 
+### Distill on your own judged windows
+
+Use the same training JSONL for both commands. The teacher scores only training
+queries. Each model uses its own tokenizer and effective pair limit.
+
+```sh
+python -m barnardia.train.encoders.cross.teacher --model ./teacher-model \
+  --train-panel train.jsonl --output ./teacher-scores --max-length 128
+barnardia train cross --model ./base --train-panel train.jsonl \
+  --validation-panel validation.jsonl --teacher ./teacher-scores \
+  --output ./comparison --max-length 128
+barnardia train export-cross --training ./comparison --arm listwise-distilled \
+  --output ./student
+```
+
+With panel teacher scores, the default runs both supervised and distilled
+variants of each objective. Use `--modes distilled` to run just those variants.
+The saved panel digest covers every byte, including IDs, order and whitespace.
+Regenerate scores if the file changes. The run records teacher identity,
+effective length and score digest. Keep the test set out of both commands.
+
+To compare sampling strategies from a checkout, try the synthetic example.
+
+```sh
+cat > sample.jsonl <<'EOF'
+{"id":"q1","query":"How do I reset my password?","anchor":"a","candidates":[{"id":"a","text":"Use the reset link.","score":1,"gain":1},{"id":"b","text":"Reset your device.","score":2,"gain":0},{"id":"c","text":"Use account recovery to replace your password.","score":3,"gain":1},{"id":"d","text":"Profile settings.","score":4,"gain":null},{"id":"e","text":"See the homepage.","score":0,"gain":0}]}
+EOF
+python examples/encoder/windows.py sample.jsonl windows --width 3
+```
+
+Supply candidates in retrieval order with a numeric first-stage `score` and
+one designated positive ID in `anchor`. The recipe writes `uniform.jsonl` and
+`hard.jsonl` for the same queries. It preserves additional positives and
+skips unjudged alternatives. Apply `--prior` to adjust scores by retrieval rank.
+Generate a separate teacher directory for each file and use one shared
+validation panel. Report retrieval misses separately and keep them in the
+end-to-end evaluation.
+
+For each exported model, record base and teacher revisions, input limits,
+judgment policy, candidate generator, shortlist size, validation criterion,
+seed, hardware, latency boundaries and evaluation queries. Compare the same
+shortlist budget first. Check recall before increasing the final-stage width
+and include both stages in latency measurements.
+
 ### Use legacy matched windows and teacher scores
 
 Use a local single-logit Transformers classifier such as
