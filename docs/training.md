@@ -697,3 +697,16 @@ Each member receives the same finalists in original input order and returns
 one floating logit per text under `score`. The mean is a CPU float64 vector.
 Use comparable scales and directions. Each member runs separately, so count
 both passes and both resident models when comparing with a single reranker.
+
+### Mine mistakes before assigning negative labels
+
+Run the frozen scorer over training panels only. Given a floating score
+matrix and an aligned boolean mask of known positives, use
+`barnardia.train.mining.outranking_candidates(scores, positives)`.
+The result flags documents strictly above the strongest known positive.
+Exclude unreviewable candidates with the optional `eligible` mask.
+Queries with no positive produce no flags. Track retrieval misses separately.
+
+Check the flagged passages for other valid answers, missing context and
+version differences. Keep ambiguous cases out of hard-negative supervision.
+Compare against equally sized random windows on the same queries.
