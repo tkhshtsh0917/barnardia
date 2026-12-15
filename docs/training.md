@@ -764,3 +764,30 @@ Use literal quote checks only when the reader must copy text verbatim.
 A paraphrase can be correct without containing an exact span.
 PY
 ruff format tests/test_single_reads.py src/barnardia/evidence/support.py; cp src/barnardia/evidence/support.py "$T/barnardia/evidence/"; python -m pytest -q tests/test_single_reads.py; tail -3 "$T/../finals.log"; date
+## Experimental finalist correction
+
+`barnardia.rerank.interaction.FinalistHead` learns a bounded correction
+from preliminary and final logits for the same shortlist. Align the
+columns by document ID before training. Use the same models and logit
+scales during inference. The pair branch compares each finalist with
+every finalist, including itself. Set `interactions=False` to train
+a pointwise control.
+
+```python
+import torch
+from barnardia.rerank.interaction import FinalistHead
+
+head = FinalistHead()
+optimizer = torch.optim.AdamW(head.parameters())
+optimizer.zero_grad()
+scores = head(prior_logits, final_logits)
+loss = torch.nn.functional.cross_entropy(scores, target_indices)
+loss.backward()
+optimizer.step()
+```
+
+Use floating matrices of shape `[queries, finalists]` and one correct
+column index per query for this example. Train on windows containing
+a positive. Include missed positives when evaluating the full pipeline.
+This head uses quadratic memory in shortlist width and cannot recover
+a candidate lost at the preliminary stage.
