@@ -22,7 +22,11 @@ def main(argv: list[str]) -> None:
 
     if args.head and args.base_url:
         parser.error("--head and --base-url cannot be combined")
-    if args.query is None and any(x is not None for x in (args.window_size, args.schedule, args.quota)):
+    if (
+        args.query is None
+        and not args.cross_encoder
+        and any(x is not None for x in (args.window_size, args.schedule, args.quota))
+    ):
         parser.error("use schedule fields in the JSON request or supply --query")
     if args.encoder and not args.head:
         parser.error("--encoder requires --head")
@@ -55,7 +59,11 @@ def main(argv: list[str]) -> None:
         if args.cross_encoder:
             from .local_cross import load_cross_encoder
 
-            result = load_cross_encoder(args)(request)
+            encoder = load_cross_encoder(args)
+            if args.schedule and os.getenv("BARNARDIA_TRACE") == "1":
+                result = encoder.record(request)
+            else:
+                result = encoder(request)
         elif args.head:
             backend = LocalBackend(args.head, args.encoder)
             if "schedule" in request or "window_size" in request:

@@ -55,8 +55,39 @@ class LocalCrossEncoder:
         }
 
 
+class WindowedCrossEncoder:
+    """Order each Rust window with one loaded local model."""
+
+    def __init__(self, encoder, options):
+        from barnardia import WindowReranker
+
+        self.encoder = encoder
+        self.options = dict(options)
+        self.scheduler = WindowReranker(self._order)
+
+    def _order(self, query, pairs):
+        candidates = [{"id": key, "text": text} for key, text in pairs]
+        return self.encoder({"query": query, "candidates": candidates})["ids"]
+
+    def _request(self, request):
+        if not isinstance(request, dict) or request.keys() - {"query", "candidates", "top_k"}:
+            raise ValueError("expected query, candidates and optional top_k")
+        _, docs = validate_request(request)
+        if len(docs) > 1000:
+            raise ValueError("supply at most 1000 candidates")
+        return {**request, **self.options}
+
+    def __call__(self, request):
+        return self.scheduler.rerank(self._request(request))
+
+    def record(self, request):
+        return self.scheduler.record(self._request(request))
+
+
 def load_cross_encoder(args):
-    return LocalCrossEncoder(
+    from .backend import schedule_options
+
+    encoder = LocalCrossEncoder(
         args.cross_encoder,
         final_model=args.final_model,
         set_head=args.set_head,
@@ -64,3 +95,6 @@ def load_cross_encoder(args):
         first_weight=args.first_weight,
         device=args.device or "cpu",
     )
+    if args.schedule:
+        return WindowedCrossEncoder(encoder, schedule_options(args))
+    return encoder

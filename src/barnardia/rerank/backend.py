@@ -89,7 +89,9 @@ def validate_cross_options(parser, args):
 
     if args.base_url is not None or args.encoder is not None:
         parser.error("--cross-encoder cannot be combined with --base-url or --encoder")
-    if any(value is not None for value in (args.schedule, args.window_size, args.quota)):
-        parser.error("--cross-encoder ranks the full pool without schedule options")
+    if args.schedule and cascade:
+        parser.error("choose a window schedule or a local cascade")
+    if not args.schedule and (args.window_size is not None or args.quota is not None):
+        parser.error("supply --schedule for windowed cross-encoder ranking")
     if cascade and (args.final_model is None or args.shortlist is None or args.shortlist < 1):
         parser.error("supply both --final-model and a positive --shortlist")

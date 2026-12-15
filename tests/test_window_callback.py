@@ -76,3 +76,32 @@ def test_fixed_deal_candidate_counts_from_the_guide(size, fits):
     else:
         with pytest.raises(ValueError, match="quota cannot fit or satisfy the final window"):
             ranker.rerank(request)
+
+
+def test_record_and_replay_preserve_local_window_order():
+    request = {
+        "query": "private question",
+        "candidates": [{"id": key, "text": "private passage"} for key in "abcd"],
+        "schedule": "deal",
+        "window_size": 2,
+        "quota": 1,
+        "top_k": 2,
+    }
+    ranker = WindowReranker(lambda query, pairs: [key for key, _ in reversed(pairs)])
+    recorded = ranker.record(request)
+    trace = recorded["trace"]
+
+    assert "private" not in str(trace)
+    assert len(trace["calls"]) == 3
+    assert WindowReranker.replay(request, trace) == recorded["result"] == ranker.rerank(request)
+
+    with pytest.raises(ValueError, match="request"):
+        WindowReranker.replay({**request, "query": "changed"}, trace)
+    with pytest.raises(ValueError, match="unused"):
+        WindowReranker.replay(request, {**trace, "calls": trace["calls"] * 2})
+    with pytest.raises(ValueError, match="window"):
+        WindowReranker.replay(request, {**trace, "calls": trace["calls"][1:]})
+
+    trace["calls"][0]["ids"] = ["a", "a"]
+    with pytest.raises(ValueError, match="permutation"):
+        WindowReranker.replay(request, trace)

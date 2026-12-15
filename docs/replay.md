@@ -35,3 +35,39 @@ behavior, or account behind the API key. Hashes may reveal low-entropy inputs
 through guessing and should be protected along with trace data.
 Verify traces with the Barnardia version that recorded them. Ordinary
 observation replay can be used when request fingerprints are incompatible.
+
+## In-memory window replay
+
+For a local cross-encoder, explicitly pass a Rust schedule to score each
+window separately. Omit the schedule for the single full-pool pass. A local
+two-model cascade and a window schedule are mutually exclusive.
+
+```sh
+BARNARDIA_TRACE=1 barnardia rerank --cross-encoder ./model \
+  --schedule deal --window-size 20 --quota 4 < request.json > recorded.json
+```
+
+For this example, supply 100 candidates and top_k 10. The CLI request file
+contains query, candidates and top_k. Include the schedule when replaying.
+
+```python
+import json
+from pathlib import Path
+
+from barnardia import WindowReranker
+
+request = json.loads(Path("request.json").read_text())
+request.update(schedule="deal", window_size=20, quota=4)
+recorded = json.loads(Path("recorded.json").read_text())
+assert WindowReranker.replay(request, recorded["trace"]) == recorded["result"]
+```
+
+Use the same model and schedule flags with `serve` or `bench --kind local`.
+The benchmark records the total number of scored pairs including repeated
+finalists and includes trace construction in its timings. In Python,
+`WindowReranker(callback).record(request)` creates the same record.
+The local trace stores request and window hashes and ordered IDs. It can
+reveal sensitive information and is not signed. Replay checks the schedule
+and permutations, not the model identity or the truth of its predictions.
+Use the Python replay method above for local traces. The HTTP replay command
+uses a different format.

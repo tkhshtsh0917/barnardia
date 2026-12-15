@@ -209,3 +209,39 @@ def test_set_head_rejects_oversized_cascade_before_loading(tmp_path):
 
     with pytest.raises(ValueError, match="16 finalists"):
         cross_pipeline(tmp_path, "cpu", final_model=tmp_path, shortlist=17, set_head=tmp_path / "set.pt")
+
+
+def test_cross_window_schedule_counts_repeated_candidates(tmp_path, monkeypatch):
+    from barnardia.bench import scheduled
+    from barnardia.rerank import local_cross
+
+    def scorer(*args, **kwargs):
+        return lambda query, texts: {"score": torch.arange(len(texts), dtype=torch.float32)}
+
+    monkeypatch.setattr(local_cross, "cross_pipeline", scorer)
+    make_snapshot(tmp_path)
+    docs = [{"id": key, "text": key, "gain": int(key == "d")} for key in "abcd"]
+    panel = tmp_path / "data.jsonl"
+    out = tmp_path / "out"
+    # Two four-document windows overlap by two documents.
+    docs.extend({"id": key, "text": key, "gain": 0} for key in "ef")
+    panel.write_text(json.dumps({"id": "q", "query": "q", "candidates": docs}) + "\n")
+
+    scheduled.main(
+        [
+            "--kind",
+            "local",
+            "--cross-encoder",
+            str(tmp_path),
+            "--schedule",
+            "sliding",
+            "--window-size",
+            "4",
+            "--output",
+            str(out),
+            str(panel),
+        ]
+    )
+    report = json.loads((out / "data.json").read_text())
+    assert report["rows"][0]["scored_pairs"] == 8
+    assert report["schedule"]["stride"] == 2

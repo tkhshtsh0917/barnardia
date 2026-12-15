@@ -67,7 +67,11 @@ def main(argv):
         for query in queries:
             request = ranking_request(query, options)
             start = time.perf_counter()
-            response = run(request)
+            if args.cross_encoder and args.schedule:
+                execution = run.record(request)
+                response = execution["result"]
+            else:
+                response = run(request)
             seconds = time.perf_counter() - start
             result = response if args.kind == "local" else response["result"]
             qrels = [(doc["id"], float(doc["gain"] or 0)) for doc in query["candidates"]]
@@ -79,7 +83,9 @@ def main(argv):
             }
             if args.kind == "endpoint" and response.get("usage_summary", {}).get("available"):
                 row["usage_summary"] = response["usage_summary"]
-            if args.cross_encoder:
+            if args.cross_encoder and args.schedule:
+                row["scored_pairs"] = sum(len(call["ids"]) for call in execution["trace"]["calls"])
+            elif args.cross_encoder:
                 row["scored_pairs"] = cross_pairs(len(query["candidates"]), args.shortlist)
             rows.append(row)
 
@@ -93,7 +99,7 @@ def main(argv):
         }
         report = {
             "panel_sha256": digest,
-            "schedule": options,
+            "schedule": run.options if args.cross_encoder and args.schedule else options,
             "kind": args.kind,
             "timing_scope": "ranking_request",
             "rows": rows,
