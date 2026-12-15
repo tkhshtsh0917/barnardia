@@ -710,3 +710,12 @@ Queries with no positive produce no flags. Track retrieval misses separately.
 Check the flagged passages for other valid answers, missing context and
 version differences. Keep ambiguous cases out of hard-negative supervision.
 Compare against equally sized random windows on the same queries.
+
+### Check sensitivity to evidence order
+
+Use `barnardia.train.utility_targets.position_weighted_utility` with one
+row per ordered context, aligned singleton non-abstention probabilities,
+boolean sufficiency labels and a shared vector of position weights.
+With uniform weights it matches the fixed-set target on the full row.
+A nonuniform prior is an experimental reward. Verify its ranking against
+actual grounded answers and abstentions from a held-out reader.
