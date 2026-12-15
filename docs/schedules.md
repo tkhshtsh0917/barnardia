@@ -195,3 +195,25 @@ A skipped decision has `strategy=None`. Set `max_pairs=10` to exclude
 larger calls even after credit accumulates. All shortlists must fit
 the input, and fusion requires a shortlist smaller than the input.
 A pair cap cannot enforce a time limit across models of different sizes.
+
+### Calibrate per domain
+
+For each domain, score the same calibration queries with every eligible
+configuration. Include a known, affordable fallback. Pass the resulting
+mapping from strategy name to one floating-point utility vector per
+strategy to `barnardia.rerank.calibration.domain_choice` with
+`fallback="baseline"`. This chooses a single strategy for the domain.
+
+For query-dependent decisions, use
+`CalibratedPolicy.fit(scores, utilities, groups, fallback="baseline")`
+from the same module. Supply preliminary scores shaped like
+`[queries, candidates]` and one int64 group ID per query. Keep related
+queries in the same group. Use at least two independent groups and at
+least 50 candidates. Call `policy.choose(scores_for_one_query)` before
+executing the named strategy. Filter out unaffordable options before
+calibration. This selector does not charge a budget.
+
+The selector uses the fifth percentile of estimated gains from 256
+group bootstrap fits. It prefers the fallback on ties. This heuristic
+does not guarantee accuracy on unseen domains. Keep evaluation queries
+separate and compare both options against the fallback.
