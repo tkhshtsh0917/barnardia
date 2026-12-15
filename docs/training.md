@@ -227,6 +227,10 @@ barnardia train export-cross --training ./comparison --arm listwise-distilled \
   --output ./student
 ```
 
+By default, export uses the validation winner for the selected arm. Pass
+`--seed 42` with `--training` to export a particular run and retain the
+effective pair limit. A missing or ambiguous seed fails before export.
+
 With panel teacher scores, the default runs both supervised and distilled
 variants of each objective. Use `--modes distilled` to run just those variants.
 The saved panel digest covers every byte, including IDs, order and whitespace.

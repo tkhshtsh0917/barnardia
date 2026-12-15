@@ -8,7 +8,9 @@ import torch
 from test_cross_cli_workflow import snapshot_at, write_panel
 from test_cross_context import run
 
+from barnardia.train.encoders.cross.export import from_run
 from barnardia.train.encoders.cross.panel_teacher import read_panel_scores
+from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
 
 def test_distill_panel_and_retry_after_mismatch(tmp_path):
@@ -77,3 +79,21 @@ def test_invalid_panel_scores(tmp_path, scores):
     path.write_bytes(b"damaged")
     with pytest.raises(ValueError, match="digest"):
         read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))
+
+
+def test_select_seed_preserves_pair_limit(tmp_path):
+    snapshot_at(tmp_path / "base", "bert")
+    first = {"seed": 0, "checkpoint": "zero/delta.pt"}
+    second = {"seed": 1, "checkpoint": "one/delta.pt"}
+    report = {
+        "base": str(tmp_path / "base"),
+        "max_length": 12,
+        "arms": {"a": {"chosen": second, "runs": [first, second]}},
+    }
+    report["base_sha256"] = snapshot_digest(tmp_path / "base")
+    (tmp_path / "training.json").write_text(json.dumps(report))
+
+    assert from_run(tmp_path, None, None)[1] == tmp_path / "one/delta.pt"
+    assert from_run(tmp_path, None, "a", 0)[1:] == (tmp_path / "zero/delta.pt", 12)
+    with pytest.raises(ValueError, match="expected one run"):
+        from_run(tmp_path, None, "a", 2)

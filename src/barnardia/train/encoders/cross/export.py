@@ -12,7 +12,9 @@ from .checkpoint import load_inference_model
 from .output import publish_directory
 
 
-def from_run(directory: Path, model: Path | None, arm: str | None) -> tuple[Path, Path, int]:
+def from_run(
+    directory: Path, model: Path | None, arm: str | None, seed: int | None = None
+) -> tuple[Path, Path, int]:
     report = json.loads((directory / "training.json").read_text())
     arms = report["arms"]
     if arm is None:
@@ -24,7 +26,15 @@ def from_run(directory: Path, model: Path | None, arm: str | None) -> tuple[Path
 
     base = model or Path(report["base"])
     verify_snapshot(base, report.get("base_sha256"))
-    checkpoint = (directory / arms[arm]["chosen"]["checkpoint"]).resolve()
+    if seed is None:
+        selected = arms[arm]["chosen"]
+    else:
+        matches = [run for run in arms[arm]["runs"] if run["seed"] == seed]
+        if len(matches) != 1:
+            raise ValueError(f"expected one run for seed {seed} in {arm}")
+        selected = matches[0]
+
+    checkpoint = (directory / selected["checkpoint"]).resolve()
     if not checkpoint.is_relative_to(directory.resolve()):
         raise ValueError("the checkpoint must be inside the training directory")
     return base, checkpoint, report["max_length"]
@@ -37,14 +47,17 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     source.add_argument("--checkpoint", type=Path)
     source.add_argument("--training", type=Path)
     parser.add_argument("--arm")
+    parser.add_argument("--seed", type=int, help="Export a specific run instead of the validation winner")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.checkpoint and args.seed is not None:
+        parser.error("--seed requires --training")
     if args.checkpoint and (args.model is None or args.arm is not None):
         parser.error("--checkpoint requires --model and does not accept --arm")
 
     try:
         base, checkpoint, length = (
-            from_run(args.training, args.model, args.arm)
+            from_run(args.training, args.model, args.arm, args.seed)
             if args.training
             else (args.model, args.checkpoint, None)
         )
