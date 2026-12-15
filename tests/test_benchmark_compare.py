@@ -252,3 +252,29 @@ def test_rejects_set_scores_as_plain_first_stage(comparison, tmp_path, capsys) -
     with pytest.raises(SystemExit, match="2"):
         run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
     assert "standalone" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("complete_list", [False, True])
+def test_verified_shortlist_replays_retrieval_weight(comparison, tmp_path, capsys, complete_list):
+    panel, baseline, candidate = comparison
+    baseline["model_sha256"] = candidate["model_sha256"] = "a" * 64
+    baseline["retrieval_weight"] = 0.25
+    candidate["rows"][0]["scores"]["score"] = [1.0, 1.1, 1.2, 1.25]
+    if not complete_list:
+        candidate["rows"][0]["scores"]["score"] = [1.3, 1.2, 1, 1.1]
+    if complete_list:
+        baseline["rows"][0]["result"]["ids"] = ["c", 1, "1", "d"]
+
+    run(tmp_path, panel, baseline, candidate, "--baseline-first", first_stage(tmp_path, candidate))
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["rows"][0]["baseline"]["shortlist_recall"] == 1.0
+
+
+@pytest.mark.parametrize("weight", [-1, True, "1", float("nan"), float("inf")])
+def test_comparison_rejects_invalid_retrieval_weight(comparison, tmp_path, weight, capsys):
+    panel, baseline, candidate = comparison
+    baseline["retrieval_weight"] = weight
+    with pytest.raises(SystemExit):
+        run(tmp_path, panel, baseline, candidate)
+    assert "retrieval weight" in capsys.readouterr().err
