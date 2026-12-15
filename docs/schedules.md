@@ -127,3 +127,44 @@ final window from those observations and validates the final permutation. For a
 single window, pass its observation as the preliminary observation and omit the
 final observation. Failed or incomplete observations return an incomplete result
 with the original reason.
+
+## Experimental local routing
+
+On the development branch, a Python caller can use a Rust pair budget to
+decide whether to rerank a fixed shortlist. This experiment requires the
+training dependencies. It runs once per complete candidate set. Do not
+use it as a per-window callback.
+
+Collect first-stage scores for at least 50 candidates per query. Use
+the same candidate count throughout. On training queries, evaluate both
+the preliminary ranking and the two-stage ranking with the same metric.
+Fit the difference in utility, then calibrate a threshold on separate
+development queries in arrival order.
+
+```python
+from barnardia.rerank.routing import GainModel, RoutedCascade
+
+# scores is a floating-point tensor [queries, 100].
+# Both metric tensors have shape [queries].
+gain = GainModel.fit(scores, utility_at_16 - utility_without_final)
+router = RoutedCascade(first, final, gain, allowance=10, shortlist=16, threshold=threshold)
+for query, texts in requests:
+    result = router.rank(query, texts)
+    order = result.scores.argsort(descending=True, stable=True)
+    print(order[:10].tolist(), result.pairs, result.credit)
+```
+
+Each scorer takes a query and a list of texts and returns a dictionary
+with one finite `score` tensor of shape `[len(texts)]`. Use the same models,
+truncation, shortlist and preprocessing for labeling and serving.
+The skipped path returns preliminary scores. The refined path returns
+ordinal scores with the preliminary tail preserved. Compare ranks within
+a request only.
+
+Use one instance per sequential stream. Every validated prediction adds
+10 credits in this example. A positive prediction meeting the threshold
+spends 16 credits only if fully funded. Credit starts at zero, so the
+first query skips refinement. A failed final call consumes its reservation.
+The budget counts final-stage pairs only. It does not limit elapsed time,
+tokens, money or work across independent instances. Evaluate tail latency
+and compare against a fixed shortlist and random routing before adoption.
