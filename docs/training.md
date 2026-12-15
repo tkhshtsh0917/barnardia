@@ -688,3 +688,12 @@ projection_for_inference = adapter.merged()
 The update starts at zero. The adapter owns a frozen copy of the projection.
 Replace it with the merged layer before exporting the normal encoder state.
 Check score agreement on representative inputs at the deployment precision.
+
+### Spend a second pass on finalists
+
+Use `barnardia.rerank.ensemble.mean_scorer(base, adapted)` as the final
+scorer in `barnardia.rerank.scorers.cascade_scorer(first, final, shortlist)`.
+Each member receives the same finalists in original input order and returns
+one floating logit per text under `score`. The mean is a CPU float64 vector.
+Use comparable scales and directions. Each member runs separately, so count
+both passes and both resident models when comparing with a single reranker.
