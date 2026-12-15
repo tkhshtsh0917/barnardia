@@ -41,4 +41,7 @@ class FinalistHead(nn.Module):
             features = torch.cat((scores, context), dim=-1)
 
         correction = self.output(self.project(features)).squeeze(-1).tanh()
-        return final + correction
+        # Promote half-precision logits before adding. At large magnitudes even
+        # the next representable value can exceed the allowed correction.
+        updated = final.to(torch.promote_types(final.dtype, torch.float32)) + correction
+        return torch.where((updated - final).abs() > 1, final, updated)

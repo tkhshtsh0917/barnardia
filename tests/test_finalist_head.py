@@ -38,3 +38,14 @@ def test_rejects_misaligned_and_nonfinite_scores():
         head(x, x.T)
     with pytest.raises(ValueError, match="finite"):
         head(x, x * torch.nan)
+
+
+def test_rounded_correction_cannot_move_two_units():
+    head = FinalistHead().half()
+    with torch.no_grad():
+        head.project[0].weight.zero_()
+        head.project[0].bias.fill_(1)
+        head.output.weight.fill_(1)
+
+    x = torch.tensor([[2050.0]], dtype=torch.float16)
+    assert (head(x, x) - x).abs().max() <= 1
