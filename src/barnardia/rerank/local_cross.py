@@ -24,7 +24,15 @@ def _validated(request):
 
 class LocalCrossEncoder:
     def __init__(
-        self, model, *, final_model=None, shortlist=None, first_weight=0.0, set_head=None, device="cpu"
+        self,
+        model,
+        *,
+        final_model=None,
+        shortlist=None,
+        first_weight=0.0,
+        retrieval_weight=0.0,
+        set_head=None,
+        device="cpu",
     ):
         torch.set_num_threads(4)
         self.set_only = set_head is not None and final_model is None
@@ -34,6 +42,7 @@ class LocalCrossEncoder:
             final_model=final_model,
             shortlist=shortlist,
             first_weight=first_weight,
+            retrieval_weight=retrieval_weight,
             set_head=set_head,
         )
         self.lock = Lock()
@@ -93,6 +102,7 @@ def load_cross_encoder(args):
         set_head=args.set_head,
         shortlist=args.shortlist,
         first_weight=args.first_weight,
+        retrieval_weight=args.retrieval_weight,
         device=args.device or "cpu",
     )
     if args.schedule:

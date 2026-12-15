@@ -286,3 +286,17 @@ zero. A weight of 0.25 gives the preliminary scores 25% and the final scores
 original final ranking. When the input fits in the shortlist, only the final
 model runs. No additional model calls are made. Choose the weight on held-out
 development data before comparing runs.
+
+## Use retrieval order during shortlisting
+
+For the same local cascades, try `--retrieval-weight 0.25` **only when
+candidates arrive in best-first retrieval order**. The selection score is
+`first_logit - weight * log2(one_based_input_rank)`. It determines both
+shortlist membership and tail order. Finalists retain their relative input
+order for the final model. Any `--first-weight` blend uses the original
+logits. Both weights default to zero.
+
+Tune this finite, nonnegative coefficient for each retriever and logit scale.
+Leave it at zero for shuffled inputs or unranked pools. If every document
+fits in the shortlist, the preliminary stage is skipped. Window schedules
+cannot be combined with a local cascade.

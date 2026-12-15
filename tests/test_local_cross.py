@@ -154,7 +154,7 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path, use_head):
     if use_head:
         path = tmp_path / "set.pt"
         torch.save(make_head(tmp_path / "final"), path)
-        options.extend(["--set-head", str(path), "--first-weight", "0.25"])
+        options.extend(["--set-head", str(path), "--first-weight", "0.25", "--retrieval-weight", "0.125"])
 
     candidates = [
         {"id": identifier, "text": text, "gain": int(identifier == "first")}
@@ -195,9 +195,11 @@ def test_cross_encoder_cli_server_and_benchmark_agree(tmp_path, use_head):
     assert report["shortlist"] == 2
     if use_head:
         assert report["first_weight"] == 0.25
+        assert report["retrieval_weight"] == 0.125
         assert report["set_head_sha256"] == sha256(path.read_bytes()).hexdigest()
         cli("bench", "--kind", "cross", "--model", *options[1:], "--output", "scores", str(panel))
         scored = json.loads((tmp_path / "scores/panel.json").read_text())
+        assert scored["retrieval_weight"] == 0.125
         assert scored["set_head_sha256"] == report["set_head_sha256"]
         scores = scored["rows"][0]["scores"]["score"]
         order = sorted(range(3), key=scores.__getitem__, reverse=True)

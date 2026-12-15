@@ -71,3 +71,14 @@ Use `barnardia rerank --head` to run other legacy Ruri heads. Retraining from le
 writes a version 1 head with an explicit recipe. To attach a snapshot
 digest to a head whose features lacked one, regenerate the features from
 the original labeled panels and snapshot, then retrain.
+
+## Experimental strategy selection
+
+The documented local cascade flags control a fixed policy. Both weights
+default to zero. Requests never train a policy or choose a coefficient
+implicitly. Preserve candidate order and model revisions for reproduction.
+
+Treat strategy routers, finalist interaction heads and reader policy fitting
+in submodules as experimental. Pin the source revision and keep the feature
+definitions, reader settings and training recipe with any learned weights.
+These experiments do not extend the top-level Python API or the replay format.

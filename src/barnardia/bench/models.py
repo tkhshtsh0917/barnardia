@@ -9,6 +9,7 @@ from typing import Any
 
 import torch
 
+from barnardia.rerank.cascade_options import add_weights, validate_weights
 from barnardia.rerank.scorers import Scorer, cross_pipeline, embedding_scorer
 from barnardia.train.encoders.embedding.encoder import EncoderConfig
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
@@ -52,20 +53,14 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     parser.add_argument("--encoder-config", type=Path, help="JSON encoder recipe for embedding benchmarks")
     parser.add_argument("--set-head", type=Path)
     parser.add_argument("--final-model", type=Path)
-    parser.add_argument(
-        "--first-weight",
-        type=float,
-        default=0.0,
-        help="First-stage weight on standardized finalist scores [0, 1)",
-    )
+    add_weights(parser)
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("panels", type=Path, nargs="+")
     args = parser.parse_args(argv)
 
-    if not 0 <= args.first_weight < 1 or (args.first_weight and args.final_model is None):
-        parser.error("--first-weight requires a cascade and must be in [0, 1)")
+    validate_weights(parser, args)
     if args.set_head:
         from barnardia.rerank.set_head import MAX_CANDIDATES
 
@@ -92,6 +87,7 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             final_model=args.final_model,
             shortlist=args.shortlist,
             first_weight=args.first_weight,
+            retrieval_weight=args.retrieval_weight,
             set_head=args.set_head,
         )
     else:
@@ -113,6 +109,7 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             final_model_sha256=snapshot_digest(args.final_model),
             shortlist=args.shortlist,
             first_weight=args.first_weight,
+            retrieval_weight=args.retrieval_weight,
         )
 
     for path in args.panels:

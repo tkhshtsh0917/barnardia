@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from barnardia import Reranker, WindowReranker
+from barnardia.rerank.cascade_options import add_weights, validate_weights
 
 
 class LocalBackend:
@@ -59,12 +60,7 @@ def add_backend_options(parser):
     model.add_argument("--cross-encoder", type=Path, help="Local single-logit Transformers snapshot")
     parser.add_argument("--set-head", type=Path, help="Residual attention weights for the last cross-encoder")
     parser.add_argument("--final-model", type=Path, help="Second local cross-encoder snapshot")
-    parser.add_argument(
-        "--first-weight",
-        type=float,
-        default=0.0,
-        help="First-stage weight on standardized finalist scores [0, 1)",
-    )
+    add_weights(parser)
     parser.add_argument("--shortlist", type=int, help="Number of candidates sent to --final-model")
     parser.add_argument("--device", help="Cross-encoder device (default cpu)")
     parser.add_argument("--encoder", type=Path, help="Local encoder snapshot for --head")
@@ -77,8 +73,7 @@ def add_backend_options(parser):
 
 
 def validate_cross_options(parser, args):
-    if not 0 <= args.first_weight < 1 or (args.first_weight and args.final_model is None):
-        parser.error("--first-weight requires a cascade and must be in [0, 1)")
+    validate_weights(parser, args)
     cascade = args.final_model is not None or args.shortlist is not None
     if not args.cross_encoder:
         if args.set_head is not None:

@@ -59,6 +59,7 @@ def cross_pipeline(
     final_model: Path | None = None,
     shortlist: int | None = None,
     first_weight: float = 0.0,
+    retrieval_weight: float = 0.0,
     set_head: Path | None = None,
     max_length: int | None = None,
     checkpoint: Path | None = None,
@@ -67,6 +68,8 @@ def cross_pipeline(
     from .set_head import MAX_CANDIDATES
 
     if final_model is None:
+        if retrieval_weight != 0:
+            raise ValueError("retrieval weight requires a cascade")
         if first_weight != 0:
             raise ValueError("first weight requires a cascade")
         if shortlist is not None:
@@ -80,7 +83,9 @@ def cross_pipeline(
 
     first = cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint)
     final = cross_scorer(final_model, device, max_length=max_length, set_head=set_head)
-    return cascade_scorer(first, final, shortlist, first_weight=first_weight)
+    return cascade_scorer(
+        first, final, shortlist, first_weight=first_weight, retrieval_weight=retrieval_weight
+    )
 
 
 def _standardize(scores: torch.Tensor) -> torch.Tensor:

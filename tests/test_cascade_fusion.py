@@ -64,3 +64,20 @@ def test_retrieval_prior_changes_only_selection():
 def test_invalid_retrieval_weight(weight):
     with pytest.raises(ValueError, match="retrieval weight"):
         cascade_scorer(None, None, 2, retrieval_weight=weight)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-0.1", "0.2"])
+def test_invalid_retrieval_weight_options(value):
+    import argparse
+
+    from barnardia.rerank.cascade_options import add_weights, validate_weights
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--final-model")
+    add_weights(parser)
+    args = parser.parse_args(["--retrieval-weight", value])
+    if value != "0.2":
+        args.final_model = "final"
+
+    with pytest.raises(SystemExit):
+        validate_weights(parser, args)
