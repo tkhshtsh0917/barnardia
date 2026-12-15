@@ -235,7 +235,11 @@ With panel teacher scores, the default runs both supervised and distilled
 variants of each objective. Use `--modes distilled` to run just those variants.
 The saved panel digest covers every byte, including IDs, order and whitespace.
 Regenerate scores if the file changes. The run records teacher identity,
-effective length and score digest. Keep the test set out of both commands.
+effective length and score digest. New `panel-v2` files also store the teacher
+fingerprint and pair limit inside the score file. Training rejects a mismatch
+with the metadata. Older `panel-v1` scores remain readable but lack the embedded
+copy. Regenerate them to check provenance against the saved scores.
+Keep the test set out of both commands.
 
 To compare sampling strategies from a checkout, try the synthetic example.
 
@@ -243,13 +247,16 @@ To compare sampling strategies from a checkout, try the synthetic example.
 cat > sample.jsonl <<'EOF'
 {"id":"q1","query":"How do I reset my password?","anchor":"a","candidates":[{"id":"a","text":"Use the reset link.","score":1,"gain":1},{"id":"b","text":"Reset your device.","score":2,"gain":0},{"id":"c","text":"Use account recovery to replace your password.","score":3,"gain":1},{"id":"d","text":"Profile settings.","score":4,"gain":null},{"id":"e","text":"See the homepage.","score":0,"gain":0}]}
 EOF
-python examples/encoder/windows.py sample.jsonl windows --width 3
+python examples/encoder/windows.py sample.jsonl windows --width 3 --seed 0
 ```
 
 Supply candidates in retrieval order with a numeric first-stage `score` and
-one designated positive ID in `anchor`. The recipe writes `uniform.jsonl` and
-`hard.jsonl` for the same queries. It preserves additional positives and
-skips unjudged alternatives. Apply `--prior` to adjust scores by retrieval rank.
+one designated positive ID in `anchor`. Use integer gains of 0 or 1 and
+`null` for unjudged candidates. Both windows include the anchor and skip
+unjudged alternatives. Other positives keep their labels only if selected.
+Here `uniform.jsonl` contains a, b and e, while `hard.jsonl` contains a, b
+and c. A finite, nonnegative `--prior` adjusts the hard window by retrieval
+rank. With a fixed seed and input order the uniform sample stays unchanged.
 Generate a separate teacher directory for each file and use one shared
 validation panel. Report retrieval misses separately and keep them in the
 end-to-end evaluation.

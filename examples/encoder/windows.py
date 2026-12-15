@@ -5,19 +5,27 @@ import json
 import random
 from pathlib import Path
 
-from barnardia.rerank.retrieval import shortlist_order
+from barnardia.rerank.retrieval import shortlist_order, validate_weight
 from barnardia.train.features.panels import load_panel
 
 
 def windows(row, width, seed, prior):
     """Keep the designated positive and sample only judged alternatives."""
     candidates = row["candidates"]
-    order = shortlist_order([item["score"] for item in candidates], prior)
-    anchor = next(item for item in candidates if item["id"] == row["anchor"])
+    validate_weight(prior)
+    if any(item["gain"] is not None and type(item["gain"]) is not int for item in candidates):
+        raise ValueError("expected integer gains of 0 or 1, or null")
+
+    anchor = next((item for item in candidates if item["id"] == row["anchor"]), None)
+    if anchor is None:
+        raise ValueError("unknown anchor ID")
     if anchor["gain"] != 1 or width < 3:
         raise ValueError("expected a positive anchor and width >= 3")
 
-    eligible = [i for i in order if candidates[i] is not anchor and candidates[i]["gain"] is not None]
+    eligible = [i for i, item in enumerate(candidates) if item is not anchor and item["gain"] is not None]
+    order = shortlist_order([item["score"] for item in candidates], prior)
+    eligible_ids = set(eligible)
+    hard = [i for i in order if i in eligible_ids]
     rng = random.Random(f"{seed}/{row['id']}")
     if len(eligible) < width - 1:
         raise ValueError("too few judged alternatives")
@@ -31,7 +39,7 @@ def windows(row, width, seed, prior):
             "candidates": [{key: doc[key] for key in ("id", "text", "gain")} for doc in documents],
         }
 
-    return select(rng.sample(eligible, width - 1)), select(eligible[: width - 1])
+    return select(rng.sample(eligible, width - 1)), select(hard[: width - 1])
 
 
 def main():
