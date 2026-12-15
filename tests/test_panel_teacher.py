@@ -119,3 +119,34 @@ def test_report_requires_integer_seed(tmp_path, bad_seed, requested):
 
     with pytest.raises(ValueError, match="invalid seed"):
         from_run(tmp_path, None, "a", requested)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("model_sha256", "z" * 64),
+        ("model_sha256", ["a"] * 64),
+        ("max_length", 1),
+        ("max_length", True),
+    ],
+)
+def test_reject_invalid_legacy_teacher_metadata(tmp_path, field, value):
+    metadata = dict(format="panel-v1", panel_sha256="a" * 64, model_sha256="b" * 64, max_length=128)
+    metadata[field] = value
+    (tmp_path / "metadata.json").write_text(json.dumps(metadata))
+
+    with pytest.raises(ValueError, match="teacher metadata"):
+        read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))
+
+
+@pytest.mark.parametrize(("field", "value"), [("model_sha256", "c" * 64), ("max_length", 64)])
+def test_detect_relabelled_teacher_scores(tmp_path, field, value):
+    path = tmp_path / "train.pt"
+    metadata = dict(format="panel-v2", panel_sha256="a" * 64, model_sha256="b" * 64, max_length=128)
+    torch.save({"metadata": metadata, "scores": torch.ones(1, 3)}, path)
+    metadata["scores_sha256"] = sha256(path.read_bytes()).hexdigest()
+    metadata[field] = value
+    (tmp_path / "metadata.json").write_text(json.dumps(metadata))
+
+    with pytest.raises(ValueError, match="teacher provenance"):
+        read_panel_scores(tmp_path, "a" * 64, torch.Size((1, 3)))
