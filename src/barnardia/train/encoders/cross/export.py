@@ -6,6 +6,7 @@ from pathlib import Path
 
 from transformers import AutoTokenizer
 
+from barnardia.rerank.cross_encoder import pair_token_limit
 from barnardia.train.encoders.embedding.snapshot import verify_snapshot
 
 from .checkpoint import load_inference_model
@@ -24,20 +25,30 @@ def from_run(
     if arm not in arms:
         raise ValueError(f"unknown training arm: {arm}")
 
+    length = report.get("max_length")
+    if type(length) is not int or length < 2:
+        raise ValueError("invalid effective length in training.json")
+
     base = model or Path(report["base"])
     verify_snapshot(base, report.get("base_sha256"))
     if seed is None:
         selected = arms[arm]["chosen"]
     else:
-        matches = [run for run in arms[arm]["runs"] if run["seed"] == seed]
+        runs = arms[arm]["runs"]
+        if type(seed) is not int or any(type(run.get("seed")) is not int for run in runs):
+            raise ValueError("invalid seed in training.json")
+        matches = [run for run in runs if run["seed"] == seed]
         if len(matches) != 1:
             raise ValueError(f"expected one run for seed {seed} in {arm}")
         selected = matches[0]
 
+    if "seed" in selected and type(selected["seed"]) is not int:
+        raise ValueError("invalid seed in training.json")
+
     checkpoint = (directory / selected["checkpoint"]).resolve()
     if not checkpoint.is_relative_to(directory.resolve()):
         raise ValueError("the checkpoint must be inside the training directory")
-    return base, checkpoint, report["max_length"]
+    return base, checkpoint, length
 
 
 def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
@@ -66,8 +77,11 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     model = load_inference_model(base, checkpoint)
     tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
     if length is not None:
-        if type(length) is not int or length < 1:
-            parser.error("invalid effective length in training.json")
+        try:
+            if pair_token_limit(model, tokenizer, length) != length:
+                parser.error("effective length exceeds the model or tokenizer limit")
+        except ValueError as error:
+            parser.error(str(error))
         tokenizer.model_max_length = min(tokenizer.model_max_length, length)
         model.config.barnardia_max_length = tokenizer.model_max_length
     with publish_directory(args.output) as output:

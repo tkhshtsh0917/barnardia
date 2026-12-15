@@ -97,3 +97,25 @@ def test_select_seed_preserves_pair_limit(tmp_path):
     assert from_run(tmp_path, None, "a", 0)[1:] == (tmp_path / "zero/delta.pt", 12)
     with pytest.raises(ValueError, match="expected one run"):
         from_run(tmp_path, None, "a", 2)
+
+
+@pytest.mark.parametrize("length", [None, False, 0, 1, 12.0, "12"])
+@pytest.mark.parametrize("seed", [None, 42])
+def test_invalid_report_length_fails_before_export(tmp_path, length, seed):
+    report = {"arms": {"a": {}}, "max_length": length}
+    (tmp_path / "training.json").write_text(json.dumps(report))
+
+    with pytest.raises(ValueError, match="invalid effective length"):
+        from_run(tmp_path, None, "a", seed)
+
+
+@pytest.mark.parametrize("bad_seed", [True, 1.0, "1", None])
+@pytest.mark.parametrize("requested", [None, 1])
+def test_report_requires_integer_seed(tmp_path, bad_seed, requested):
+    run_info = {"seed": bad_seed, "checkpoint": "other/delta.pt"}
+    arm = {"chosen": run_info, "runs": [run_info]}
+    report = {"base": str(tmp_path), "arms": {"a": arm}, "max_length": 12}
+    (tmp_path / "training.json").write_text(json.dumps(report))
+
+    with pytest.raises(ValueError, match="invalid seed"):
+        from_run(tmp_path, None, "a", requested)
