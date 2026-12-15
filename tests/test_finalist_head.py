@@ -49,3 +49,39 @@ def test_rounded_correction_cannot_move_two_units():
 
     x = torch.tensor([[2050.0]], dtype=torch.float16)
     assert (head(x, x) - x).abs().max() <= 1
+
+
+def test_semantic_features_follow_permutations_and_receive_gradients():
+    head = FinalistHead(semantic=True)
+    x = torch.tensor([[1.0, 0.0, 2.0]])
+    vectors = torch.tensor([[[1.0, 1.0], [1.0, 0.0], [0.0, -1.0]]], requires_grad=True)
+    assert torch.equal(head(x, x, vectors), x)
+
+    with torch.no_grad():
+        for parameter in head.parameters():
+            parameter.fill_(0.1)
+
+    y = head(x, x, vectors)
+    y.sum().backward()
+    assert vectors.grad.abs().sum() > 0
+    torch.testing.assert_close(y.flip(1), head(x.flip(1), x.flip(1), vectors.flip(1)))
+    torch.testing.assert_close(y, head(x, x, 2 * vectors))
+
+    restored = FinalistHead(semantic=True)
+    restored.load_state_dict(head.state_dict())
+    torch.testing.assert_close(restored(x, x, vectors), y)
+
+
+def test_semantic_input_contract():
+    x = torch.ones(2, 3)
+    head = FinalistHead(semantic=True)
+    with pytest.raises(ValueError, match="require interactions"):
+        FinalistHead(interactions=False, semantic=True)
+    with pytest.raises(ValueError, match="provide vectors"):
+        head(x, x)
+    with pytest.raises(ValueError, match="provide vectors"):
+        FinalistHead()(x, x, x.unsqueeze(-1))
+    with pytest.raises(ValueError, match="one vector"):
+        head(x, x, torch.ones(3, 2, 4))
+    with pytest.raises(ValueError, match="nonzero"):
+        head(x, x, torch.zeros(2, 3, 4))

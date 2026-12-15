@@ -807,3 +807,12 @@ boolean labels for grounded answers and a positive `min_retention`.
 Accept scores at or above the returned threshold. It maximizes the
 number correct minus the number incorrect while retaining the requested
 fraction of correct development answers. Recheck both on unseen queries.
+
+Set `FinalistHead(semantic=True)` and call
+`head(prior_logits, final_logits, vectors)` to include pairwise cosine
+similarity. Supply finite nonzero floating vectors shaped
+`[queries, finalists, hidden_size]` in exactly the same column order.
+Reuse pooled query-document states from the final encoder when available.
+Keep the pooling method and encoder revision fixed. Store the semantic
+flag with the checkpoint and reconstruct the same architecture on load.
+The default score-only head retains its original parameter shapes.
