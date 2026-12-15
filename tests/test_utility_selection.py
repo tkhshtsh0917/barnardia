@@ -24,8 +24,21 @@ def test_pair_selection_matches_individual_set_scores(count: int) -> None:
     assert select_evidence_pair(model, features) == expected
 
 
-def test_stable_tie_breaking() -> None:
-    assert select_evidence_pair(EvidenceSetValue(2), torch.ones(6, 2)) == (0, 1)
+@pytest.fixture
+def tied_head() -> EvidenceSetValue:
+    # Identical inputs to a random MLP can differ by a rounding unit across batch lanes.
+    model = EvidenceSetValue(2).eval()
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+        model.contribution.bias.fill_(0.5)
+
+    return model
+
+
+@pytest.mark.parametrize("count", [3, 4, 6, 16])
+def test_stable_tie_breaking(tied_head: EvidenceSetValue, count: int) -> None:
+    assert select_evidence_pair(tied_head, torch.ones(count, 2)) == (0, 1)
 
 
 @pytest.mark.parametrize("count", [1, 17])
@@ -34,13 +47,12 @@ def test_invalid_panel_size(count: int) -> None:
         select_evidence_pair(EvidenceSetValue(3), torch.zeros(count, 3))
 
 
-def test_residual_pair_uses_both_document_priors() -> None:
-    model = EvidenceSetValue(2)
+def test_residual_pair_uses_both_document_priors(tied_head: EvidenceSetValue) -> None:
     features = torch.ones(4, 2)
     prior = torch.tensor([1.0, 5.0, 0.0, 4.0])
 
-    assert select_evidence_pair(model, features, prior_scores=prior) == (1, 3)
-    assert select_evidence_pair(model, features) == (0, 1)
+    assert select_evidence_pair(tied_head, features, prior_scores=prior) == (1, 3)
+    assert select_evidence_pair(tied_head, features) == (0, 1)
 
 
 @pytest.mark.parametrize("prior", [torch.ones(3), torch.ones(2).long(), torch.tensor([0.0, float("nan")])])
