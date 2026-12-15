@@ -1,7 +1,7 @@
 """Combine retrieved candidate IDs before reranking."""
 
 from collections.abc import Sequence
-from math import isfinite
+from math import fsum, isfinite
 
 
 def fuse_rankings(
@@ -22,7 +22,7 @@ def fuse_rankings(
     if len(weights) != len(rankings):
         raise ValueError("expected one weight per ranking")
 
-    scores: dict[str, float] = {}
+    terms: dict[str, list[float]] = {}
     for ranking, weight in zip(rankings, weights, strict=True):
         if type(weight) not in (int, float) or not isfinite(weight) or weight <= 0:
             raise ValueError("expected finite positive weights")
@@ -34,9 +34,11 @@ def fuse_rankings(
             if not isinstance(key, str) or not key.strip() or key in seen:
                 raise ValueError("expected distinct nonblank string IDs within each ranking")
             seen.add(key)
-            score = scores.get(key, 0.0) + weight / (k + rank)
-            if not isfinite(score):
-                raise ValueError("combined score overflow")
-            scores[key] = score
+            terms.setdefault(key, []).append(weight / (k + rank))
+
+    try:
+        scores = {key: fsum(parts) for key, parts in terms.items()}
+    except OverflowError as exc:
+        raise ValueError("combined score overflow") from exc
 
     return sorted(scores, key=scores.__getitem__, reverse=True)[:limit]

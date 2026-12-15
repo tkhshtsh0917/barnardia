@@ -35,3 +35,12 @@ def test_overflowing_combination():
 def test_invalid_cutoffs(limit, k):
     with pytest.raises(ValueError, match="positive limit"):
         fuse_rankings([["a"]], limit=limit, k=k)
+
+
+def test_three_way_tie_preserves_first_appearance_across_permutations():
+    filler = ["x", "y", "z", "w", "v"]
+    lists = [["a", *filler, "b"], ["c", "b", *filler[:4], "a"], ["b", "a"]]
+
+    result = fuse_rankings(lists, limit=10)
+
+    assert result.index("a") < result.index("b")
