@@ -81,3 +81,18 @@ def test_invalid_retrieval_weight_options(value):
 
     with pytest.raises(SystemExit):
         validate_weights(parser, args)
+
+
+def test_retrieval_tail_uses_adjusted_scores_and_stable_ties():
+    def first(query, texts):
+        # Ranks 1, 2 and 4 tie after subtracting log2(rank).
+        return {"score": torch.tensor([0.0, 1.0, 5.0, 2.0, 2.1])}
+
+    def final(query, texts):
+        assert texts == ["a", "c"]
+        return {"score": torch.tensor([1.0, 2.0])}
+
+    score = cascade_scorer(first, final, 2, retrieval_weight=1.0)
+    result = score("q", list("abcde"))["score"]
+
+    assert result.argsort(descending=True).tolist() == [2, 0, 1, 3, 4]
