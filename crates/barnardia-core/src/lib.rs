@@ -8,6 +8,7 @@ mod deal;
 pub mod hierarchical;
 pub mod metrics;
 pub mod preference;
+pub mod routing;
 pub mod selection;
 mod setwise;
 mod sliding;
