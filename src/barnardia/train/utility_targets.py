@@ -101,3 +101,32 @@ def position_weighted_utility(
     if not total.isfinite().all():
         raise ValueError("nonfinite position-weighted utility")
     return total.sigmoid()
+
+
+@torch.no_grad()
+def citation_adjusted_utility(
+    non_abstention: torch.Tensor,
+    sufficient: torch.Tensor,
+    weights: torch.Tensor,
+    incorrect_citation: torch.Tensor,
+    *,
+    penalty: float,
+    gamma: float = 1 / 3,
+) -> torch.Tensor:
+    """Subtract an observed citation error cost from position-weighted utility.
+
+    Supply one boolean per response, false for an abstention. Score only
+    judged responses. This offline diagnostic can be negative and uses
+    information unavailable when selecting documents.
+    """
+    if type(penalty) not in (float, int) or not isfinite(penalty) or penalty < 0:
+        raise ValueError("expected a finite nonnegative citation penalty")
+
+    base = position_weighted_utility(non_abstention, sufficient, weights, gamma=gamma)
+    if incorrect_citation.shape != base.shape or incorrect_citation.dtype != torch.bool:
+        raise ValueError("expected one boolean citation error per response")
+
+    result = base - penalty * incorrect_citation.to(base)
+    if not result.isfinite().all():
+        raise ValueError("nonfinite citation-adjusted utility")
+    return result

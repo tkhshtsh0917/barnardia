@@ -790,3 +790,13 @@ column index per query for this example. Train on windows containing
 a positive. Include missed positives when evaluating the full pipeline.
 This head uses quadratic memory in shortlist width and cannot recover
 a candidate lost at the preliminary stage.
+
+### Evaluate citation errors after generation
+
+Use `barnardia.train.utility_targets.citation_adjusted_utility` on judged
+responses. It subtracts a user-specified penalty for an incorrect citation
+from the position-weighted singleton utility. Estimate position weights
+on separate development queries. Report the fixed-set UDCG, grounded
+accuracy and abstention rate alongside this experimental score. An
+abstention incurs no citation penalty. A different source can also be
+correct, so judge its evidence before labeling the citation as wrong.
