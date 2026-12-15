@@ -800,3 +800,10 @@ on separate development queries. Report the fixed-set UDCG, grounded
 accuracy and abstention rate alongside this experimental score. An
 abstention incurs no citation penalty. A different source can also be
 correct, so judge its evidence before labeling the citation as wrong.
+
+Use `barnardia.evidence.acceptance.retention_threshold` to calibrate
+a filter on non-abstaining proposals. Supply held-out probabilities,
+boolean labels for grounded answers and a positive `min_retention`.
+Accept scores at or above the returned threshold. It maximizes the
+number correct minus the number incorrect while retaining the requested
+fraction of correct development answers. Recheck both on unseen queries.

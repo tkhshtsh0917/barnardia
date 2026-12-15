@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from barnardia.evidence.acceptance import acceptance_threshold
+from barnardia.evidence.acceptance import acceptance_threshold, retention_threshold
 from barnardia.train.sufficiency import AnswerSufficiency, fit_sufficiency
 
 
@@ -40,3 +40,19 @@ def test_threshold_includes_whole_ties_and_recovers_after_an_error():
 def test_threshold_checks_scores(scores):
     with pytest.raises(ValueError, match="expected"):
         acceptance_threshold(scores, [True], max_error=0.1)
+
+
+def test_retention_threshold_keeps_ties_and_prefers_more_correct_answers():
+    p = [0.9, 0.8, 0.8, 0.5, 0.5, 0.1]
+    y = [True, False, True, False, False, True]
+    assert retention_threshold(p, y, min_retention=1 / 3) == 0.8
+    assert retention_threshold(p, y, min_retention=0.95) == 0.1
+
+
+@pytest.mark.parametrize(
+    ("scores", "labels", "floor"),
+    [([0.5], [False], 1.0), ([0.5], [True], 0.0), ([1.1], [True], 1.0), ([0.2], [], 0.5)],
+)
+def test_invalid_retention(scores, labels, floor):
+    with pytest.raises(ValueError, match="retention|expected"):
+        retention_threshold(scores, labels, min_retention=floor)
