@@ -634,3 +634,30 @@ Avoid this filter for paraphrases. Questions that need several sources
 should keep the full evidence set.
 
 See [training and evaluation](training.md) for the optional learning tools.
+
+## Decide when an extract is sufficient
+
+A relevant passage can still yield an incomplete answer. Train on proposals
+from a frozen extractor. Label an extract true only when it answers the
+question completely and the source supports it. Keep article groups separate
+across fitting, calibration, and testing.
+
+```python
+import torch
+from barnardia.train.sufficiency import fit_sufficiency
+from barnardia.evidence.acceptance import acceptance_threshold
+
+# Toy columns represent boundary confidence and passage support.
+features = torch.tensor([[0.1, 0.2], [0.2, 0.9], [0.8, 0.9], [0.9, 0.9]])
+model = fit_sufficiency(features, torch.tensor([False, False, True, True]))
+dev = torch.tensor([[0.3, 0.5], [0.75, 0.95], [0.9, 0.95]])
+threshold = acceptance_threshold(model(dev).tolist(), [False, True, True], max_error=0.1, min_accepted=2)
+proposal = torch.tensor([[0.85, 0.9]])
+use_extract = threshold is not None and model(proposal).item() >= threshold
+```
+
+Never accept an empty proposal. If the gate declines, call the reader or
+abstain. The development error cap is empirical. Report accepted counts,
+errors, and reader calls on separate test data. Save the fitted state dict,
+feature order, extractor version, and threshold together. Restore with
+`AnswerSufficiency(width).load_state_dict(...)` on the new model instance.
