@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from tempfile import mkdtemp
@@ -17,8 +18,8 @@ from .diagnostics import add_diagnostics
 
 
 class _ComparisonParser(argparse.ArgumentParser):
-    def error(self, message: str) -> NoReturn:
-        _write_stderr(f"{self.format_usage()}{self.prog}: error: {message}\n")
+    def error(self, message: str, *, prefix: str = "") -> NoReturn:
+        _write_stderr(f"{prefix}{self.format_usage()}{self.prog}: error: {message}\n")
         raise SystemExit(2)
 
 
@@ -49,6 +50,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.cutoff < 1 or args.samples < 100:
         parser.error("use a positive cutoff and at least 100 bootstrap samples")
 
+    # Encode warnings and any subsequent error together so stderr has a single BOM.
+    warnings: list[str] = []
     try:
         payload = render(args)
         if args.output is None:
@@ -56,29 +59,12 @@ def main(argv: list[str] | None = None) -> None:
             payload.encode("utf-8")
             print(payload)
         else:
-            _publish(args.output, payload)
+            _publish(args.output, payload, warn=warnings.append)
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
-        parser.error(str(error))
+        parser.error(str(error), prefix="".join(warnings))
 
-
-def _publish(output: Path, payload: str) -> None:
-    """Publish a complete UTF-8 report without replacing a concurrent writer's file."""
-    data = (payload + "\n").encode("utf-8")
-    # Resolve symlinks before tempfile normalizes parent traversals.
-    parent = Path(os.path.realpath(output.parent, strict=True))
-
-    directory = Path(mkdtemp(dir=parent))
-    staged = directory / "comparison.json"
-    try:
-        staged.write_bytes(data)
-        output.hardlink_to(staged)
-    finally:
-        # Recursive cleanup may chmod the inode shared with the published report.
-        try:
-            staged.unlink(missing_ok=True)
-            directory.rmdir()
-        except OSError as error:
-            _write_stderr(f"warning: could not remove {directory}: {error}\n")
+    if warnings:
+        _write_stderr("".join(warnings))
 
 
 def _write_stderr(message: str) -> None:
@@ -95,6 +81,26 @@ def _write_stderr(message: str) -> None:
             # A buffered write to a broken pipe can fail again at interpreter shutdown.
             encoding = getattr(stream, "encoding", None) or "utf-8"
             os.write(fd, message.encode(encoding, errors="backslashreplace"))
+
+
+def _publish(output: Path, payload: str, *, warn: Callable[[str], None] = _write_stderr) -> None:
+    """Publish a complete UTF-8 report without replacing a concurrent writer's file."""
+    data = (payload + "\n").encode("utf-8")
+    # Resolve symlinks before tempfile normalizes parent traversals.
+    parent = Path(os.path.realpath(output.parent, strict=True))
+
+    directory = Path(mkdtemp(dir=parent))
+    staged = directory / "comparison.json"
+    try:
+        staged.write_bytes(data)
+        output.hardlink_to(staged)
+    finally:
+        # Recursive cleanup may chmod the inode shared with the published report.
+        try:
+            staged.unlink(missing_ok=True)
+            directory.rmdir()
+        except OSError as error:
+            warn(f"warning: could not remove {directory}: {error}\n")
 
 
 def render(args: argparse.Namespace) -> str:

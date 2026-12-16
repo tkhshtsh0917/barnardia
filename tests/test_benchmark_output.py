@@ -231,3 +231,36 @@ def test_existing_output_error_respects_stderr_encoding(tmp_path: Path) -> None:
     assert result.stdout == b""
     assert r"\u7d50\u679c" in result.stderr.decode("ascii")
     assert output.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-32"])
+def test_cleanup_warning_and_error_share_one_bom(tmp_path: Path, encoding: str) -> None:
+    output = tmp_path / "結果"
+    output.write_bytes(b"original")
+    args = [*inputs(tmp_path), "--output", str(output)]
+    script = """
+import sys
+from pathlib import Path
+from barnardia.bench.compare import main
+
+def fail_cleanup(self):
+    raise PermissionError("cleanup denied")
+
+Path.rmdir = fail_cleanup
+main(sys.argv[1:])
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, *args],
+        env={**os.environ, "PYTHONIOENCODING": encoding},
+        capture_output=True,
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert result.stderr.startswith("".encode(encoding))
+    message = result.stderr.decode(encoding)
+    assert "\ufeff" not in message
+    assert "cleanup denied" in message
+    assert "error:" in message
+    assert output.name in message
+    assert output.read_bytes() == b"original"
