@@ -17,6 +17,7 @@ static ALLOCATOR: MiMalloc = MiMalloc;
 fn _rust(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(cli::run_json, module)?)?;
     module.add_function(wrap_pyfunction!(cli::run_local_json, module)?)?;
+    module.add_function(wrap_pyfunction!(routing::boundary_order, module)?)?;
     module.add_class::<routing::PairBudget>()?;
     client::register(module)?;
     evidence::register(module)
