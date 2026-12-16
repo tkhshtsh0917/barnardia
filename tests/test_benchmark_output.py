@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -96,3 +97,26 @@ def test_legacy_namespace_matches_default_cli(tmp_path: Path, capsys) -> None:
     main(argv)
 
     assert render(options) + "\n" == capsys.readouterr().out
+
+
+def test_symlink_parent_traversal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    child = tmp_path / "real" / "sub"
+    child.mkdir(parents=True)
+    Path("shortcut").symlink_to(child, target_is_directory=True)
+
+    main([*inputs(tmp_path), "--output", "shortcut/../result.json"])
+
+    output = child.parent / "result.json"
+    assert json.loads(output.read_bytes())["cutoff"] == 10
+    assert set(child.parent.iterdir()) == {child, output}
+
+
+def test_stdout_rejects_surrogate_escapes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="surrogateescape")
+    with monkeypatch.context() as patch:
+        patch.setattr("sys.stdout", stream)
+        with pytest.raises(SystemExit, match="2"):
+            main([*inputs(tmp_path, "\udc80"), "--diagnostics"])
+    stream.flush()
+    assert stream.buffer.getvalue() == b""

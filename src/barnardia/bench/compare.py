@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -42,6 +43,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         payload = render(args)
         if args.output is None:
+            # A surrogate-escaping stdout can otherwise emit invalid JSON bytes.
+            payload.encode("utf-8")
             print(payload)
         else:
             _publish(args.output, payload)
@@ -52,7 +55,9 @@ def main(argv: list[str] | None = None) -> None:
 def _publish(output: Path, payload: str) -> None:
     """Publish a complete UTF-8 report without replacing a concurrent writer's file."""
     data = (payload + "\n").encode("utf-8")
-    with TemporaryDirectory(dir=output.parent) as directory:
+    # Resolve symlinks before tempfile normalizes parent traversals.
+    parent = Path(os.path.realpath(output.parent, strict=True))
+    with TemporaryDirectory(dir=parent) as directory:
         staged = Path(directory) / "comparison.json"
         staged.write_bytes(data)
         output.hardlink_to(staged)
