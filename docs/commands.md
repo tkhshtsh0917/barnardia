@@ -226,7 +226,8 @@ Add `--diagnostics` to the comparison command to see which questions need
 review. The default report stays unchanged. Each row gains a `diagnostics`
 object with the first document ID and binary gain on each side, a
 `first_changed` flag, and `ndcg_delta` (candidate minus baseline, or
-`null` when undefined). The report includes document IDs but no document text.
+`null` when undefined). The diagnostics include IDs without copying document text from the panel.
+The report retains input metadata, so review it before sharing.
 
 The summary counts `first_outcomes` across all questions. A win changes
 the first gain from 0 to 1, a loss from 1 to 0, and a tie keeps the same
