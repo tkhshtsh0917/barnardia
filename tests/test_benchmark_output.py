@@ -1,12 +1,13 @@
 """Regression tests for publishing comparisons and reusing legacy options."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
-from barnardia.bench.compare import main
+from barnardia.bench.compare import main, render
 
 
 def inputs(directory: Path, identifier: str = "doc", gain: object = 1) -> list[str]:
@@ -76,3 +77,22 @@ def test_invalid_gain_never_reaches_output(tmp_path: Path, gain: object, capsys)
 
     assert "integer 0 or 1" in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_legacy_namespace_matches_default_cli(tmp_path: Path, capsys) -> None:
+    argv = inputs(tmp_path)
+    options = argparse.Namespace(
+        baseline=tmp_path / "report.json",
+        candidate=tmp_path / "report.json",
+        panel=tmp_path / "panel.jsonl",
+        baseline_method=None,
+        candidate_method=None,
+        baseline_first=None,
+        candidate_first=None,
+        cutoff=10,
+        samples=3000,
+        seed=42,
+    )
+    main(argv)
+
+    assert render(options) + "\n" == capsys.readouterr().out

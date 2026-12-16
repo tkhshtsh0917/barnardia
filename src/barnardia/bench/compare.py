@@ -67,7 +67,7 @@ def render(args: argparse.Namespace) -> str:
         args.candidate, panel, digest, args.cutoff, args.candidate_method, args.candidate_first
     )
     report = compare(panel, baseline, candidate, args.cutoff, args.samples, args.seed)
-    if args.diagnostics:
+    if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
 
     return json.dumps({"panel_sha256": digest, **report}, ensure_ascii=False, allow_nan=False)
