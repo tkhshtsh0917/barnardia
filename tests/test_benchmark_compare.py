@@ -278,3 +278,44 @@ def test_comparison_rejects_invalid_retrieval_weight(comparison, tmp_path, weigh
     with pytest.raises(SystemExit):
         run(tmp_path, panel, baseline, candidate)
     assert "retrieval weight" in capsys.readouterr().err
+
+
+def test_opt_in_first_result_diagnostics(comparison, tmp_path: Path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    run(tmp_path, panel, baseline, candidate)
+    original = json.loads(capsys.readouterr().out)
+
+    run(tmp_path, panel, baseline, candidate, "--diagnostics")
+    report = json.loads(capsys.readouterr().out)
+    assert report.pop("diagnostics") == {
+        "first_changed_queries": 1,
+        "first_outcomes": {"win": 1, "tie": 0, "loss": 0, "missing": 0, "unjudged": 0},
+        "queries_with_unjudged_results": 0,
+    }
+
+    row = report["rows"][0]
+    assert row.pop("diagnostics") == {
+        "baseline_first": {"id": 1, "gain": 0},
+        "candidate_first": {"id": "1", "gain": 1},
+        "first_changed": True,
+        "first_outcome": "win",
+        "unjudged_ids": [],
+        "ndcg_delta": row["candidate"]["ndcg"] - row["baseline"]["ndcg"],
+    }
+    assert report == original
+
+
+def test_diagnostics_for_incomplete_local_result(comparison, tmp_path: Path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    query = json.loads(panel.read_text())
+    query["candidates"][1]["gain"] = None
+    panel.write_text(json.dumps(query) + "\n", encoding="utf-8")
+
+    baseline["panel_sha256"] = candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+    baseline["rows"][0]["result"] = {"ids": [], "complete": False}
+    run(tmp_path, panel, baseline, candidate, "--diagnostics")
+
+    detail = json.loads(capsys.readouterr().out)["rows"][0]["diagnostics"]
+    assert detail["first_outcome"] == "missing"
+    assert detail["unjudged_ids"] == ["1"]
+    assert detail["candidate_first"] == {"id": "1", "gain": None}

@@ -8,6 +8,7 @@ from barnardia.train.features.panels import load_panel
 
 from .artifacts import read_artifact
 from .comparison_metrics import compare
+from .diagnostics import add_diagnostics
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -23,6 +24,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--candidate-first", type=Path, help="Standalone first-stage score report for a cascade"
+    )
+    parser.add_argument(
+        "--diagnostics", action="store_true", help="Include first-result changes and unjudged document IDs"
     )
     parser.add_argument("--cutoff", type=int, default=10)
     parser.add_argument("--samples", type=int, default=3000)
@@ -54,4 +58,7 @@ def render(args: argparse.Namespace) -> str:
         args.candidate, panel, digest, args.cutoff, args.candidate_method, args.candidate_first
     )
     report = compare(panel, baseline, candidate, args.cutoff, args.samples, args.seed)
+    if args.diagnostics:
+        add_diagnostics(report, panel, baseline, candidate)
+
     return json.dumps({"panel_sha256": digest, **report}, ensure_ascii=False, allow_nan=False)

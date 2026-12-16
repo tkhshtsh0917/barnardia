@@ -220,6 +220,27 @@ and losses, a paired bootstrap interval, and the original timing metadata.
 Latency comparisons are meaningful for runs measured under the same conditions.
 Token usage, when present, is a lower bound with explicit unknown counts.
 
+#### Inspect first-result changes
+
+Add `--diagnostics` to the comparison command to see which questions need
+review. The default report stays unchanged. Each row gains a `diagnostics`
+object with the first document ID and binary gain on each side, a
+`first_changed` flag, and `ndcg_delta` (candidate minus baseline, or
+`null` when undefined). The report includes document IDs but no document text.
+
+The summary counts `first_outcomes` across all questions. A win changes
+the first gain from 0 to 1, a loss from 1 to 0, and a tie keeps the same
+known gain, even if the ID changes. A missing first result on either side
+takes precedence over an unjudged first result. Two missing results count
+as missing and unchanged. Incomplete responses use the results actually
+returned. Check the completion flags before interpreting a difference.
+
+Review `unjudged_ids` before attributing a change to ranking quality. It
+lists each unlabeled document in either top list once, up to the cutoff
+on each side, in baseline then candidate order. This list can be empty
+even when judgments outside the cutoff are missing. The existing loss
+breakdown still requires complete judgments across the panel for that query.
+
 ### Train and produce reports
 
 ```sh
