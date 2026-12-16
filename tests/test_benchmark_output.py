@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -150,3 +152,33 @@ def test_cleanup_failure_warns_after_publication(tmp_path: Path, monkeypatch, ca
 
     assert output.name in capsys.readouterr().err
     assert output.read_bytes() == expected
+
+
+@pytest.mark.parametrize("mode", ["broken", "absent"])
+def test_cleanup_warning_with_unavailable_stderr(tmp_path: Path, mode: str) -> None:
+    output = tmp_path / "result.json"
+    args = [*inputs(tmp_path), "--output", str(output)]
+    script = """
+import os
+import sys
+from tempfile import TemporaryDirectory
+from barnardia.bench.compare import main
+
+def fail_cleanup(directory):
+    raise PermissionError("cleanup denied")
+
+TemporaryDirectory.cleanup = fail_cleanup
+if sys.argv[1] == "absent":
+    sys.stderr = None
+else:
+    reader, writer = os.pipe()
+    os.close(reader)
+    os.dup2(writer, 2)
+    os.close(writer)
+main(sys.argv[2:])
+"""
+    result = subprocess.run([sys.executable, "-c", script, mode, *args], capture_output=True)
+
+    assert result.returncode == 0
+    assert result.stdout == b""
+    assert json.loads(output.read_bytes())["cutoff"] == 10

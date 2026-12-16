@@ -70,8 +70,23 @@ def _publish(output: Path, payload: str) -> None:
         try:
             directory.cleanup()
         except OSError as error:
-            with suppress(OSError, ValueError):
-                print(f"warning: could not remove {directory.name}: {error}", file=sys.stderr)
+            _warn_cleanup(directory.name, error)
+
+
+def _warn_cleanup(directory: str, error: OSError) -> None:
+    stream = sys.stderr
+    if stream is None:
+        return
+
+    message = f"warning: could not remove {directory}: {error}\n"
+    with suppress(OSError, ValueError):
+        try:
+            fd = stream.fileno()
+        except (AttributeError, OSError):
+            stream.write(message)
+        else:
+            # A buffered write to a broken pipe can fail again at interpreter shutdown.
+            os.write(fd, message.encode("utf-8", errors="backslashreplace"))
 
 
 def render(args: argparse.Namespace) -> str:
