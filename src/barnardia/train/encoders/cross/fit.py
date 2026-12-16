@@ -7,6 +7,7 @@ from torch.nn.functional import kl_div, log_softmax
 
 from barnardia.bench.metrics import means, query_metrics
 from barnardia.train.objectives import listwise_loss, setwise_loss
+from barnardia.train.ranking import swap_loss
 
 from .checkpoint import load_training_model
 
@@ -27,9 +28,15 @@ def forward(model, tokenizer, encoded, indices, width):
 
 
 def objective_loss(scores, labels, objective, teacher=None, teacher_weight=1.0, *, set_size=3):
-    loss = (
-        listwise_loss(scores, labels) if objective == "listwise" else setwise_loss(scores, labels, set_size)
-    )
+    if objective == "lambdarank":
+        loss = swap_loss(scores, labels, cutoff=10).mean()
+    elif objective == "listwise":
+        loss = listwise_loss(scores, labels)
+    elif objective == "setwise":
+        loss = setwise_loss(scores, labels, set_size)
+    else:
+        raise ValueError(f"unknown training objective: {objective}")
+
     if teacher is not None:
         loss = loss + teacher_weight * kl_div(
             log_softmax(scores.float(), dim=1), teacher, reduction="batchmean"

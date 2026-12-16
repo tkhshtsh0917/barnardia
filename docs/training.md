@@ -212,6 +212,21 @@ inference. Unexported models continue to use a default cap of 256 tokens.
 Use `--model` with export if you have moved the original snapshot.
 Keep the test panel separate from training and checkpoint selection.
 
+### Weight errors by their effect on nDCG
+
+By default, `train cross` runs the listwise and setwise objectives. Pass
+`--objectives lambdarank` to train a pairwise model instead. Each pair
+with unequal gains contributes a logistic loss weighted by the absolute
+change in nDCG@10 if the two candidates traded places. Ranks are computed
+within each training window. Tied scores preserve input order. Two items
+below rank 10 contribute no pairwise loss to each other.
+
+Use `--arm lambdarank-supervised` with `export-cross`, or
+`--arm lambdarank-distilled` if you trained with teacher scores.
+Compare on held-out queries using the candidate count you expect at
+inference time. A short training window cannot model all ranking errors
+in a longer list.
+
 ### Distill on your own judged windows
 
 Use the same training JSONL for both commands. The teacher scores only training

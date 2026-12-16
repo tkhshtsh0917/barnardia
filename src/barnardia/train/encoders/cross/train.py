@@ -30,7 +30,10 @@ def parser_for(prog: str | None) -> argparse.ArgumentParser:
     parser.add_argument("--validation-panel", type=Path, help="Judged validation JSONL")
     parser.add_argument("--teacher", type=Path)
     parser.add_argument(
-        "--objectives", nargs="+", choices=("listwise", "setwise"), default=["listwise", "setwise"]
+        "--objectives",
+        nargs="+",
+        choices=("listwise", "setwise", "lambdarank"),
+        default=["listwise", "setwise"],
     )
     parser.add_argument("--modes", nargs="+", choices=("supervised", "distilled"))
     parser.add_argument("--max-length", type=int, default=256)

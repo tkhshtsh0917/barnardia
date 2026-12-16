@@ -183,3 +183,49 @@ def test_output_is_retryable_and_never_overwrites(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError), publish_directory(output):
         pytest.fail("existing directory was accepted")
     assert list(output.iterdir()) == [output / "done"]
+
+
+def test_train_and_export_lambdarank(tmp_path: Path) -> None:
+
+    base = tmp_path / "base"
+    snapshot_at(base, "bert")
+    train, valid = tmp_path / "train.jsonl", tmp_path / "valid.jsonl"
+    write_panel(train, "training question")
+    write_panel(valid, "held out question")
+
+    output = tmp_path / "training"
+    result = run(
+        "barnardia",
+        "train",
+        "cross",
+        "--model",
+        base,
+        "--train-panel",
+        train,
+        "--validation-panel",
+        valid,
+        "--objectives",
+        "lambdarank",
+        "--seeds",
+        "42",
+        "--epochs",
+        "1",
+        "--output",
+        output,
+    )
+    assert result.returncode == 0, result.stderr
+
+    target = tmp_path / "export"
+    exported = run(
+        "barnardia",
+        "train",
+        "export-cross",
+        "--training",
+        output,
+        "--arm",
+        "lambdarank-supervised",
+        "--output",
+        target,
+    )
+    assert exported.returncode == 0, exported.stderr
+    assert (target / "config.json").is_file()
