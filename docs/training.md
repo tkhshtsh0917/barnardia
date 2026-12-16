@@ -907,3 +907,22 @@ Every query needs a real candidate. Exclude padding from supervision.
 Train and save this module separately. Cross-encoder export and serving
 cover the independent pair scorer. Attention costs grow quadratically
 with the number of candidates per query.
+
+### Calibrate a shortlist boundary
+
+Use the retrieval-ordered training JSONL from the window sampling example.
+Each candidate needs a finite first-stage logit in `score` and a binary
+or null `gain`. Score the training queries out of sample.
+
+```sh
+python examples/encoder/calibrate_boundary.py train.jsonl \
+  --protected 8 --depth 16 --retrieval-weight 0.25
+```
+
+This searches weights from 0 to 1 in increments of 0.01 by minimizing
+listwise cross entropy within ranks 9–16. It ignores unjudged candidates
+after defining that range and skips queries missing either class there.
+Check the reported number of informative queries. Use the returned weight
+as the third field of `--boundary` in a local cascade. Select the fourth
+field (the incumbent bonus) on separate validation queries and compare
+against an unchanged shortlist on held-out data.
