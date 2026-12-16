@@ -193,7 +193,11 @@ comparison, use a frozen panel and the reports from your own runs.
 Use a new path for `--output`. The command writes the complete report
 before linking it into place and never overwrites an existing file.
 If temporary directory cleanup fails after publication, the command exits
-successfully and warns on stderr. The report is complete.
+successfully and warns when stderr is available. Cleanup preserves the
+published file's permissions. If a staging directory remains, remove only
+the temporary link and directory. Editing the linked file changes the report.
+If the destination already exists, the command exits with status 2 even
+when stderr is unavailable.
 On filesystems without hard links, omit `--output` to print JSON to stdout.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`

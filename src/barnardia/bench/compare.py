@@ -6,7 +6,8 @@ import os
 import sys
 from contextlib import suppress
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
+from typing import NoReturn
 
 from barnardia.train.features.panels import load_panel
 
@@ -15,9 +16,15 @@ from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
 
 
+class _ComparisonParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        _write_stderr(f"{self.format_usage()}{self.prog}: error: {message}\n")
+        raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Read validated reports and write a deterministic paired comparison."""
-    parser = argparse.ArgumentParser(prog="barnardia bench --kind compare", description=__doc__)
+    parser = _ComparisonParser(prog="barnardia bench --kind compare", description=__doc__)
     parser.add_argument("--kind", required=True, choices=("compare",), help=argparse.SUPPRESS)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
@@ -60,25 +67,25 @@ def _publish(output: Path, payload: str) -> None:
     # Resolve symlinks before tempfile normalizes parent traversals.
     parent = Path(os.path.realpath(output.parent, strict=True))
 
-    directory = TemporaryDirectory(dir=parent)
+    directory = Path(mkdtemp(dir=parent))
+    staged = directory / "comparison.json"
     try:
-        staged = Path(directory.name) / "comparison.json"
         staged.write_bytes(data)
         output.hardlink_to(staged)
     finally:
-        # Cleanup must not change the publication result or mask a write error.
+        # Recursive cleanup may chmod the inode shared with the published report.
         try:
-            directory.cleanup()
+            staged.unlink(missing_ok=True)
+            directory.rmdir()
         except OSError as error:
-            _warn_cleanup(directory.name, error)
+            _write_stderr(f"warning: could not remove {directory}: {error}\n")
 
 
-def _warn_cleanup(directory: str, error: OSError) -> None:
+def _write_stderr(message: str) -> None:
     stream = sys.stderr
     if stream is None:
         return
 
-    message = f"warning: could not remove {directory}: {error}\n"
     with suppress(OSError, ValueError):
         try:
             fd = stream.fileno()

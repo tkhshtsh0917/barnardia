@@ -4,10 +4,10 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -131,14 +131,15 @@ def test_cleanup_failure_warns_after_publication(tmp_path: Path, monkeypatch, ca
     main(args)
     expected = capsys.readouterr().out.encode("utf-8")
 
-    cleanup = TemporaryDirectory.cleanup
+    unlink = os.unlink
 
-    def fail_cleanup(directory):
-        cleanup(directory)
-        raise PermissionError("cleanup denied")
+    def fail_cleanup(path, **kwargs):
+        if Path(path).name == "comparison.json":
+            raise PermissionError("cleanup denied")
+        return unlink(path, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(TemporaryDirectory, "cleanup", fail_cleanup)
+        patch.setattr(os, "unlink", fail_cleanup)
         main([*args, "--output", str(output)])
 
         captured = capsys.readouterr()
@@ -154,22 +155,29 @@ def test_cleanup_failure_warns_after_publication(tmp_path: Path, monkeypatch, ca
     assert output.read_bytes() == expected
 
 
-@pytest.mark.parametrize("mode", ["broken", "absent"])
-def test_cleanup_warning_with_unavailable_stderr(tmp_path: Path, mode: str) -> None:
+@pytest.mark.parametrize("mode", ["broken", "absent", "closed", "closed_fd"])
+@pytest.mark.parametrize("existing", [False, True])
+def test_publication_status_with_unavailable_stderr(tmp_path: Path, mode: str, existing: bool) -> None:
     output = tmp_path / "result.json"
     args = [*inputs(tmp_path), "--output", str(output)]
+    if existing:
+        output.write_bytes(b"original")
+
     script = """
 import os
 import sys
-from tempfile import TemporaryDirectory
 from barnardia.bench.compare import main
 
-def fail_cleanup(directory):
+def fail_cleanup(path, **kwargs):
     raise PermissionError("cleanup denied")
 
-TemporaryDirectory.cleanup = fail_cleanup
+os.unlink = fail_cleanup
 if sys.argv[1] == "absent":
     sys.stderr = None
+elif sys.argv[1] == "closed":
+    sys.stderr.close()
+elif sys.argv[1] == "closed_fd":
+    os.close(2)
 else:
     reader, writer = os.pipe()
     os.close(reader)
@@ -179,6 +187,30 @@ main(sys.argv[2:])
 """
     result = subprocess.run([sys.executable, "-c", script, mode, *args], capture_output=True)
 
-    assert result.returncode == 0
     assert result.stdout == b""
+    if existing:
+        assert result.returncode == 2
+        assert output.read_bytes() == b"original"
+    else:
+        assert result.returncode == 0
+        assert json.loads(output.read_bytes())["cutoff"] == 10
+
+
+def test_cleanup_permission_error_preserves_published_mode(tmp_path: Path, monkeypatch, capsys) -> None:
+    args = inputs(tmp_path)
+    output = tmp_path / "result.json"
+    unlink = os.unlink
+
+    def deny_once(path, **kwargs):
+        if Path(path).name == "comparison.json":
+            output.chmod(0o640)
+            monkeypatch.setattr(os, "unlink", unlink)
+            raise PermissionError("cleanup denied")
+        return unlink(path, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", deny_once)
+    main([*args, "--output", str(output)])
+
+    assert output.stat().st_mode & 0o777 == 0o640
+    assert "cleanup denied" in capsys.readouterr().err
     assert json.loads(output.read_bytes())["cutoff"] == 10
