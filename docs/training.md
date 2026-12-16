@@ -35,7 +35,7 @@ input formatting. For example, multilingual E5 uses:
 Prepare train, validation, and test JSONL files in the
 [frozen panel format](#score-a-frozen-candidate-panel). Each split must have a
 fixed width of at least three candidates per query, complete binary
-judgments, and a positive candidate per query. The validation and test sets
+judgments (integer `0` or `1`), and a positive candidate per query. The validation and test sets
 must use questions outside the training set.
 
 ```sh
@@ -392,8 +392,14 @@ splits excluded from the search before changing runtime defaults.
 Use `barnardia evaluate` to compare local models with
 exactly the same candidates. Supply a JSONL file with one object per query.
 Each object has a unique `id`, a `query` string, and an ordered `candidates`
-array. Each candidate has an `id`, `text`, and `gain` of 0, 1, or null for an
-unjudged candidate. Candidate IDs must be unique within the query.
+array. Each candidate has an `id`, `text`, and `gain`. Use the JSON integers
+`0` and `1`, or `null` for an unjudged candidate. Candidate IDs must be
+unique within the query.
+
+Starting with 0.13.0, panel readers reject booleans and floating-point
+gains, including `0.0` and `1.0`. If an older panel used these values as
+binary labels, convert them to integers and regenerate matching reports.
+The `prepare` command also requires a judgment for every candidate.
 
 ```sh
 barnardia evaluate --kind cross --model ./model-snapshot \
