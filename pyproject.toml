@@ -54,6 +54,7 @@ python-source = "src"
 python-packages = ["barnardia"]
 module-name = "barnardia._rust"
 include = [
+    { path = "docs/training.md", format = "sdist" },
     { path = "tests/**/*.py", format = "sdist" },
     { path = "examples/encoder/*.py", format = "sdist" },
     { path = "examples/decoder/*.py", format = "sdist" },

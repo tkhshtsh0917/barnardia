@@ -924,17 +924,21 @@ with the number of candidates per query.
 
 ### Calibrate a shortlist boundary
 
-Use the retrieval-ordered training JSONL from the window sampling example.
+From a checkout or unpacked source distribution, use the original five
+candidates in `sample.jsonl` from the window sampling example. The sampled
+windows omit the scores and do not preserve retrieval order.
 Each candidate needs a finite first-stage logit in `score` and a binary
 or null `gain`. Score the training queries out of sample.
 
 ```sh
-python examples/encoder/calibrate_boundary.py train.jsonl \
-  --protected 8 --depth 16 --retrieval-weight 0.25
+python examples/encoder/calibrate_boundary.py sample.jsonl \
+  --protected 1 --depth 5 --retrieval-weight 0.25
 ```
 
 This searches weights from 0 to 1 in increments of 0.01 by minimizing
-listwise cross entropy within ranks 9–16. It ignores unjudged candidates
+listwise cross entropy within ranks 2–5. The sample gives one informative
+query and weight 1.0. For ranks 9–16 on your own longer lists, use
+`--protected 8 --depth 16`. The script ignores unjudged candidates
 after defining that range and skips queries missing either class there.
 Check the reported number of informative queries. Use the returned weight
 as the third field of `--boundary` in a local cascade. Select the fourth

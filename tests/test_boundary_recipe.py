@@ -1,6 +1,7 @@
 """Run the calibration example against the installed package."""
 
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -27,3 +28,25 @@ def test_boundary_prior(tmp_path: Path, gains: list[int | None], expected: float
     else:
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["weight"] == expected
+
+
+def test_training_guide_boundary_example(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs/training.md").read_text(encoding="utf-8")
+    sample = guide.split("cat > sample.jsonl <<'EOF'\n", 1)[1].split("\nEOF", 1)[0]
+    (tmp_path / "sample.jsonl").write_text(sample + "\n", encoding="utf-8")
+    section = guide.split("### Calibrate a shortlist boundary", 1)[1]
+    command = section.split("```sh\n", 1)[1].split("\n```", 1)[0]
+    python, script, *args = shlex.split(command.replace("\\\n", " "))
+    assert python == "python"
+
+    result = subprocess.run(
+        [sys.executable, "-I", root / script, *args],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    report = json.loads(result.stdout)
+    assert report["informative_queries"] == 1
+    assert report["weight"] == 1.0
