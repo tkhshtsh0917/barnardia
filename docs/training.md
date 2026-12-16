@@ -899,7 +899,7 @@ of shape `[batch, width]`, compute the adjusted logits with
 ```python
 from barnardia.train.candidate_attention import CandidateAttention
 
-model = CandidateAttention(pairs.shape[-1]).to(pairs.device)
+model = CandidateAttention(pairs.shape[-1]).to(pairs)
 logits = model(pairs, scores, valid).masked_fill(~valid, float("-inf"))
 ```
 
