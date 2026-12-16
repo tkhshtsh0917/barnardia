@@ -93,7 +93,8 @@ def _write_stderr(message: str) -> None:
             stream.write(message)
         else:
             # A buffered write to a broken pipe can fail again at interpreter shutdown.
-            os.write(fd, message.encode("utf-8", errors="backslashreplace"))
+            encoding = getattr(stream, "encoding", None) or "utf-8"
+            os.write(fd, message.encode(encoding, errors="backslashreplace"))
 
 
 def render(args: argparse.Namespace) -> str:

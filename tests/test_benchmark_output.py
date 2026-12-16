@@ -214,3 +214,20 @@ def test_cleanup_permission_error_preserves_published_mode(tmp_path: Path, monke
     assert output.stat().st_mode & 0o777 == 0o640
     assert "cleanup denied" in capsys.readouterr().err
     assert json.loads(output.read_bytes())["cutoff"] == 10
+
+
+def test_existing_output_error_respects_stderr_encoding(tmp_path: Path) -> None:
+    output = tmp_path / "結果"
+    output.write_bytes(b"original")
+    args = [*inputs(tmp_path), "--output", str(output)]
+
+    result = subprocess.run(
+        [sys.executable, "-m", "barnardia", "bench", *args],
+        env={**os.environ, "PYTHONIOENCODING": "ascii"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert r"\u7d50\u679c" in result.stderr.decode("ascii")
+    assert output.read_bytes() == b"original"
