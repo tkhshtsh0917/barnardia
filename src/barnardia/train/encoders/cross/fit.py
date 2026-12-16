@@ -9,7 +9,7 @@ from barnardia.bench.metrics import means, query_metrics
 from barnardia.train.objectives import listwise_loss, setwise_loss
 from barnardia.train.ranking import swap_loss
 
-from .checkpoint import load_training_model
+from .checkpoint import checkpoint_parameters, load_training_model
 
 
 def pair_batches(split, tokenizer, max_length):
@@ -62,9 +62,7 @@ def fit(args, tokenizer, train, valid, objective, teacher, seed, directory):
     torch.manual_seed(seed)
     model = load_training_model(args.model, args.train_last_layers)
     optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=args.lr)
-    # Older readers expect every parameter except the input embeddings.
-    embeddings = set(model.get_input_embeddings().parameters())
-    parameters = {name: p for name, p in model.named_parameters() if p not in embeddings}
+    parameters = checkpoint_parameters(model)
 
     encoded, labels = train
     best = None

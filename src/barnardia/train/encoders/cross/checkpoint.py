@@ -51,16 +51,16 @@ def load_inference_model(path: Path, checkpoint: Path | None = None) -> Any:
     return model
 
 
+def checkpoint_parameters(model: Any) -> dict[str, torch.nn.Parameter]:
+    """Keep every non-embedding parameter, including frozen encoder layers."""
+    inputs = model.get_input_embeddings()
+    frozen = {inputs} if isinstance(inputs, torch.nn.Parameter) else set(inputs.parameters())
+    return {name: p for name, p in model.named_parameters() if p not in frozen}
+
+
 def restore(model: Any, checkpoint: Path) -> set[str]:
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    expected = {name for name, _ in model.named_parameters()}
-    frozen = {
-        name
-        for name, parameter in model.named_parameters()
-        if parameter is model.get_input_embeddings().weight
-    }
-    # The training recipe freezes the input embeddings and stores every other parameter.
-    if set(state) != expected - frozen:
+    if set(state) != set(checkpoint_parameters(model)):
         raise ValueError("checkpoint does not match the cross-encoder parameters")
     model.load_state_dict(state, strict=False)
     return set(state)
