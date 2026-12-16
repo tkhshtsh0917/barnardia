@@ -192,6 +192,8 @@ comparison, use a frozen panel and the reports from your own runs.
 
 Use a new path for `--output`. The command writes the complete report
 before linking it into place and never overwrites an existing file.
+If temporary directory cleanup fails after publication, the command exits
+successfully and warns on stderr. The report is complete.
 On filesystems without hard links, omit `--output` to print JSON to stdout.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`

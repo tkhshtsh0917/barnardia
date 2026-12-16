@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -120,3 +121,32 @@ def test_stdout_rejects_surrogate_escapes(tmp_path: Path, monkeypatch: pytest.Mo
             main([*inputs(tmp_path, "\udc80"), "--diagnostics"])
     stream.flush()
     assert stream.buffer.getvalue() == b""
+
+
+def test_cleanup_failure_warns_after_publication(tmp_path: Path, monkeypatch, capsys) -> None:
+    args = [*inputs(tmp_path, "文書"), "--diagnostics"]
+    output = tmp_path / "result.json"
+    main(args)
+    expected = capsys.readouterr().out.encode("utf-8")
+
+    cleanup = TemporaryDirectory.cleanup
+
+    def fail_cleanup(directory):
+        cleanup(directory)
+        raise PermissionError("cleanup denied")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(TemporaryDirectory, "cleanup", fail_cleanup)
+        main([*args, "--output", str(output)])
+
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "warning" in captured.err
+        assert "cleanup denied" in captured.err
+        assert output.read_bytes() == expected
+
+        with pytest.raises(SystemExit, match="2"):
+            main([*args, "--output", str(output)])
+
+    assert output.name in capsys.readouterr().err
+    assert output.read_bytes() == expected

@@ -3,6 +3,8 @@
 import argparse
 import json
 import os
+import sys
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -57,10 +59,19 @@ def _publish(output: Path, payload: str) -> None:
     data = (payload + "\n").encode("utf-8")
     # Resolve symlinks before tempfile normalizes parent traversals.
     parent = Path(os.path.realpath(output.parent, strict=True))
-    with TemporaryDirectory(dir=parent) as directory:
-        staged = Path(directory) / "comparison.json"
+
+    directory = TemporaryDirectory(dir=parent)
+    try:
+        staged = Path(directory.name) / "comparison.json"
         staged.write_bytes(data)
         output.hardlink_to(staged)
+    finally:
+        # Cleanup must not change the publication result or mask a write error.
+        try:
+            directory.cleanup()
+        except OSError as error:
+            with suppress(OSError, ValueError):
+                print(f"warning: could not remove {directory.name}: {error}", file=sys.stderr)
 
 
 def render(args: argparse.Namespace) -> str:
