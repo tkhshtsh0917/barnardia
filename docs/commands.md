@@ -194,6 +194,11 @@ Use a new path for `--output`. The command writes the complete report
 before linking it into place and never overwrites an existing file.
 On filesystems without hard links, omit `--output` to print JSON to stdout.
 
+Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`
+for an unjudged candidate. Panel validation rejects booleans and floats,
+including `0.0` and `1.0`. If you convert an older panel, regenerate its
+reports because changing the panel bytes changes the fingerprint.
+
 The reports must match the panel fingerprint and question order. Full-score
 reports must also match candidate order. Use `--baseline-method` or
 `--candidate-method` to select a score field when a report contains multiple

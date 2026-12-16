@@ -12,6 +12,12 @@ def normalize_question(text: str) -> str:
     return "".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def validate_gain(gain: object) -> None:
+    """Accept unjudged candidates and strictly binary integer labels."""
+    if gain is not None and (type(gain) is not int or gain not in (0, 1)):
+        raise ValueError("expected an integer 0 or 1, or null for an unjudged candidate")
+
+
 def load_panel(path: Path) -> tuple[list[dict[str, Any]], str]:
     raw = path.read_bytes()
     rows = [json.loads(line) for line in raw.splitlines()]
@@ -23,7 +29,7 @@ def load_panel(path: Path) -> tuple[list[dict[str, Any]], str]:
         docs = row["candidates"]
         if not docs or len({doc["id"] for doc in docs}) != len(docs):
             raise ValueError(f"expected unique, nonempty candidates for {row['id']}")
-        if not all(doc["gain"] in (None, 0, 1) for doc in docs):
-            raise ValueError("expected binary judgments or null")
+        for doc in docs:
+            validate_gain(doc["gain"])
 
     return rows, hashlib.sha256(raw).hexdigest()

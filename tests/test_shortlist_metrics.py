@@ -31,3 +31,9 @@ def test_duplicate_candidate_or_incompatible_cutoff_is_rejected():
         shortlist_metrics([0, 1], [0, 0], 2, 1)
     with pytest.raises(ValueError, match="cutoff"):
         shortlist_metrics([0, 1], [0, 1], 1, 2)
+
+
+@pytest.mark.parametrize("gain", [True, False, 1.0, 0.0])
+def test_shortlist_rejects_noninteger_judgments(gain) -> None:
+    with pytest.raises(ValueError, match="integer 0 or 1"):
+        shortlist_metrics([gain], [0], 1, 1)

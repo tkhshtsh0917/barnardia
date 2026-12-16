@@ -66,3 +66,13 @@ def test_existing_output_is_preserved(tmp_path: Path) -> None:
 
     assert output.read_bytes() == b"original"
     assert set(tmp_path.iterdir()) == original
+
+
+@pytest.mark.parametrize("gain", [True, False, 1.0, 0.0, 2, "1"])
+def test_invalid_gain_never_reaches_output(tmp_path: Path, gain: object, capsys) -> None:
+    output = tmp_path / "result"
+    with pytest.raises(SystemExit, match="2"):
+        main([*inputs(tmp_path, gain=gain), "--diagnostics", "--output", str(output)])
+
+    assert "integer 0 or 1" in capsys.readouterr().err
+    assert not output.exists()

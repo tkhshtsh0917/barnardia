@@ -3,6 +3,8 @@
 from math import log2
 from typing import NamedTuple
 
+from barnardia.train.features.panels import validate_gain
+
 
 class ShortlistMetrics(NamedTuple):
     positives: int
@@ -25,8 +27,8 @@ def shortlist_metrics(
         raise ValueError("expected shortlist >= cutoff >= 1")
     if len(order) != len(gains) or set(order) != set(range(len(gains))):
         raise ValueError("order must contain each candidate index once")
-    if any(gain not in (0, 1, None) for gain in gains):
-        raise ValueError("expected binary judgments or null")
+    for gain in gains:
+        validate_gain(gain)
 
     positives = gains.count(1)
     retained = sum(gains[i] == 1 for i in order[:shortlist])
