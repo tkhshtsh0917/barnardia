@@ -886,3 +886,24 @@ Reuse pooled query-document states from the final encoder when available.
 Keep the pooling method and encoder revision fixed. Store the semantic
 flag with the checkpoint and reconstruct the same architecture on load.
 The default score-only head retains its original parameter shapes.
+
+### Experiment with candidate context
+
+`barnardia.train.candidate_attention.CandidateAttention` is an experimental
+PyTorch module for cached query–document representations. It starts with
+zero corrections and learns how other candidates affect each score.
+For example, given a floating-point tensor `pairs` of shape
+`[batch, width, features]`, matching `scores` and a boolean `valid` mask
+of shape `[batch, width]`, compute the adjusted logits with
+
+```python
+from barnardia.train.candidate_attention import CandidateAttention
+
+model = CandidateAttention(pairs.shape[-1]).to(pairs.device)
+logits = model(pairs, scores, valid).masked_fill(~valid, float("-inf"))
+```
+
+Every query needs a real candidate. Exclude padding from supervision.
+Train and save this module separately. Cross-encoder export and serving
+cover the independent pair scorer. Attention costs grow quadratically
+with the number of candidates per query.
