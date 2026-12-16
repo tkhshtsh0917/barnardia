@@ -42,6 +42,11 @@ def parser_for(prog: str | None) -> argparse.ArgumentParser:
         type=int,
         help="Target subset size (default: at most 3 and below the training window width)",
     )
+    parser.add_argument(
+        "--train-last-layers",
+        type=int,
+        help="Update the head and the last N encoder blocks (0 for the head alone)",
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--batch-queries", type=int, default=4)
     parser.add_argument("--epochs", type=int, default=2)
@@ -89,7 +94,7 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         teacher = teacher_distribution(scores)
 
     try:
-        model = load_training_model(args.model)
+        model = load_training_model(args.model, args.train_last_layers)
         max_length = pair_token_limit(model, tokenizer, args.max_length)
     except ValueError as error:
         parser.error(str(error))
@@ -111,6 +116,8 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         "train_queries": len(splits[0][1]),
         "arms": {},
     }
+    if args.train_last_layers is not None:
+        report["train_last_layers"] = args.train_last_layers
     if metadata is not None:
         report["teacher"] = metadata
 

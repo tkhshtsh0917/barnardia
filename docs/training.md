@@ -212,6 +212,20 @@ inference. Unexported models continue to use a default cap of 256 tokens.
 Use `--model` with export if you have moved the original snapshot.
 Keep the test panel separate from training and checkpoint selection.
 
+### Choose how much of the encoder to update
+
+With `train cross --train-last-layers 2`, the optimizer updates the last
+two transformer blocks and the classifier outside the base model.
+Use `--train-last-layers 0` for the classifier alone. Positive counts
+require a single PyTorch `ModuleList` at `base_model.layers` or
+`base_model.encoder.layer`. A split through shared blocks is rejected.
+
+Omit the option to update all normally trainable parameters except the
+input embeddings. Selecting every block still freezes other backbone
+parameters such as a pooler. Frozen blocks still run during inference.
+The training report records an explicit choice in `train_last_layers`.
+The checkpoint keeps the original parameter layout for export and scoring.
+
 ### Weight errors by their effect on nDCG
 
 By default, `train cross` runs the listwise and setwise objectives. Pass

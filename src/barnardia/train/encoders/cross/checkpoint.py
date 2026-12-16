@@ -6,6 +6,8 @@ from typing import Any
 import torch
 from transformers import AutoModelForSequenceClassification
 
+from .layers import restrict_updates
+
 
 def load_classifier(path: Path) -> tuple[Any, set[str]]:
     model, loading = AutoModelForSequenceClassification.from_pretrained(
@@ -19,13 +21,20 @@ def load_classifier(path: Path) -> tuple[Any, set[str]]:
     return model, set(loading["missing_keys"])
 
 
-def load_training_model(path: Path) -> Any:
-    """Freeze the embeddings and reject missing weights the delta cannot supply."""
+def load_training_model(path: Path, last_layers: int | None = None) -> Any:
+    """Reject missing weights that would remain frozen during optimization."""
     model, missing = load_classifier(path)
     model.get_input_embeddings().requires_grad_(False)
-    saved = {name for name, parameter in model.named_parameters() if parameter.requires_grad}
-    if missing - saved:
-        names = ", ".join(sorted(missing - saved))
+    if last_layers is not None:
+        restrict_updates(model, last_layers)
+
+    trainable = {name for name, parameter in model.named_parameters() if parameter.requires_grad}
+    if missing - trainable:
+        names = ", ".join(sorted(missing - trainable))
+        if last_layers is not None:
+            raise ValueError(
+                f"cross-encoder snapshot is missing weights frozen by --train-last-layers: {names}"
+            )
         raise ValueError(f"cross-encoder snapshot is missing weights not saved by training: {names}")
     return model
 

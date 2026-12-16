@@ -60,9 +60,12 @@ def validate(model, tokenizer, valid, batch_size):
 def fit(args, tokenizer, train, valid, objective, teacher, seed, directory):
     started = time.monotonic()
     torch.manual_seed(seed)
-    model = load_training_model(args.model)
-    parameters = {name: parameter for name, parameter in model.named_parameters() if parameter.requires_grad}
-    optimizer = torch.optim.AdamW(parameters.values(), lr=args.lr)
+    model = load_training_model(args.model, args.train_last_layers)
+    optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=args.lr)
+    # Older readers expect every parameter except the input embeddings.
+    embeddings = set(model.get_input_embeddings().parameters())
+    parameters = {name: p for name, p in model.named_parameters() if p not in embeddings}
+
     encoded, labels = train
     best = None
     for epoch in range(1, args.epochs + 1):
