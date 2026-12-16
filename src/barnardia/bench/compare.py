@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from barnardia.train.features.panels import load_panel
 
@@ -43,10 +44,18 @@ def main(argv: list[str] | None = None) -> None:
         if args.output is None:
             print(payload)
         else:
-            with args.output.open("x", encoding="utf-8") as handle:
-                handle.write(payload + "\n")
+            _publish(args.output, payload)
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
         parser.error(str(error))
+
+
+def _publish(output: Path, payload: str) -> None:
+    """Publish a complete UTF-8 report without replacing a concurrent writer's file."""
+    data = (payload + "\n").encode("utf-8")
+    with TemporaryDirectory(dir=output.parent) as directory:
+        staged = Path(directory) / "comparison.json"
+        staged.write_bytes(data)
+        output.hardlink_to(staged)
 
 
 def render(args: argparse.Namespace) -> str:

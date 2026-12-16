@@ -190,6 +190,10 @@ Run the first command from the repository checkout to create the synthetic
 reports. The candidate wins the one question in this example. For a real
 comparison, use a frozen panel and the reports from your own runs.
 
+Use a new path for `--output`. The command writes the complete report
+before linking it into place and never overwrites an existing file.
+On filesystems without hard links, omit `--output` to print JSON to stdout.
+
 The reports must match the panel fingerprint and question order. Full-score
 reports must also match candidate order. Use `--baseline-method` or
 `--candidate-method` to select a score field when a report contains multiple
