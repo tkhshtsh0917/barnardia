@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from barnardia.rerank.boundary import Boundary
 from barnardia.rerank.retrieval import shortlist_order, validate_weight
 
 
@@ -50,7 +51,8 @@ def read_artifact(
     shortlist = report.get("shortlist")
     weight = report.get("retrieval_weight", 0)
     validate_weight(weight)
-    if weight and (shortlist is None or report.get("kind") == "endpoint"):
+    boundary = Boundary.from_report(report)
+    if (weight or boundary) and (shortlist is None or report.get("kind") == "endpoint"):
         raise ValueError(f"{path}: retrieval weight requires a local cascade")
     if shortlist is not None and (type(shortlist) is not int or shortlist < 1):
         raise ValueError(f"{path}: invalid shortlist size")
@@ -65,7 +67,9 @@ def read_artifact(
     for index, (query, row) in enumerate(zip(panel, report["rows"], strict=True)):
         label = f"{path} question {query['id']!r}"
         prior = prior_rows[index] if prior_rows else None
-        rankings.append(read_ranking(query, row, k, shortlist, prior, method, label, depth, verified, weight))
+        rankings.append(
+            read_ranking(query, row, k, shortlist, prior, method, label, depth, verified, weight, boundary)
+        )
 
     metadata = {key: value for key, value in report.items() if key not in {"rows", "summary"}}
     metadata.update(report_sha256=report_sha, score_method=method, first_stage=source)
@@ -163,7 +167,13 @@ def score_method(row: dict, method: str | None, label: str) -> str | None:
 
 
 def scored_positions(
-    row: dict, candidate_ids: list, method: str | None, label: str, weight: float = 0
+    row: dict,
+    candidate_ids: list,
+    method: str | None,
+    label: str,
+    weight: float = 0,
+    boundary: Boundary | None = None,
+    cutoff: int = 0,
 ) -> list[int]:
     ids = row["ids"]
     if not isinstance(ids, list) or list(map(identity, ids)) != list(map(identity, candidate_ids)):
@@ -175,6 +185,8 @@ def scored_positions(
     ):
         raise ValueError(f"{label}: expected a finite score for each candidate")
 
+    if boundary is not None:
+        return boundary.order(values, cutoff, weight)
     if weight:
         return shortlist_order(values, weight)
     return sorted(range(len(values)), key=lambda i: (-values[i], i))
@@ -208,6 +220,7 @@ def read_shortlist(
     label: str,
     verified: bool,
     weight: float = 0,
+    boundary: Boundary | None = None,
 ) -> list[int] | None:
     if shortlist is None or not complete:
         return None
@@ -217,7 +230,15 @@ def read_shortlist(
     if prior is None:
         return observed
 
-    selected = scored_positions(prior, ids, "score", label, weight if size < len(ids) else 0)[:size]
+    selected = scored_positions(
+        prior,
+        ids,
+        "score",
+        label,
+        weight if size < len(ids) else 0,
+        boundary if size < len(ids) else None,
+        size,
+    )[:size]
     if not set(ranking[:size]) <= set(selected):
         raise ValueError(f"{label}: ranking disagrees with the supplied first stage")
     return selected if verified else observed
@@ -234,6 +255,7 @@ def read_ranking(
     depth: int | None,
     verified: bool,
     weight: float = 0,
+    boundary: Boundary | None = None,
 ) -> Ranking:
     ids = [d["id"] for d in query["candidates"]]
     if "result" in row:
@@ -247,7 +269,7 @@ def read_ranking(
     if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
         raise ValueError(f"{label}: invalid query latency")
 
-    selected = read_shortlist(ranking, ids, shortlist, prior, complete, label, verified, weight)
+    selected = read_shortlist(ranking, ids, shortlist, prior, complete, label, verified, weight, boundary)
     pairs = row.get("scored_pairs")
     if pairs is not None and (type(pairs) is not int or pairs < 0):
         raise ValueError(f"{label}: invalid scored-pair count")

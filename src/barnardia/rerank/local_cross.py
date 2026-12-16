@@ -31,6 +31,7 @@ class LocalCrossEncoder:
         shortlist=None,
         first_weight=0.0,
         retrieval_weight=0.0,
+        boundary=None,
         set_head=None,
         device="cpu",
     ):
@@ -43,6 +44,7 @@ class LocalCrossEncoder:
             shortlist=shortlist,
             first_weight=first_weight,
             retrieval_weight=retrieval_weight,
+            boundary=boundary,
             set_head=set_head,
         )
         self.lock = Lock()
@@ -103,6 +105,7 @@ def load_cross_encoder(args):
         shortlist=args.shortlist,
         first_weight=args.first_weight,
         retrieval_weight=args.retrieval_weight,
+        boundary=args.boundary,
         device=args.device or "cpu",
     )
     if args.schedule:

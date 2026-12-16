@@ -138,6 +138,7 @@ def main() -> None:
         shortlist=args.shortlist,
         first_weight=args.first_weight,
         retrieval_weight=args.retrieval_weight,
+        boundary=args.boundary,
         max_length=args.max_length,
         checkpoint=args.checkpoint,
         set_head=args.set_head,

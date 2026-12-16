@@ -301,6 +301,27 @@ Leave it at zero for shuffled inputs or unranked pools. If every document
 fits in the shortlist, the preliminary stage is skipped. Window schedules
 cannot be combined with a local cascade.
 
+To reconsider candidates near the cutoff, add
+`--shortlist 10 --retrieval-weight 0.25 --boundary 8,16,0.5,0.1` to a
+two-model cascade with retrieval-ordered inputs. The four boundary fields
+are the number of protected candidates, the depth to reconsider, a new
+retrieval weight and a bonus for candidates already inside the shortlist.
+
+This example keeps the first eight finalists and fills two slots from
+preliminary ranks 9–16. Within that range the score is the original
+logit minus 0.5 times the log2 of the input rank, plus 0.1 for the
+original ninth and tenth candidates. Ties keep the preliminary order.
+The reordered range also determines the order of the unselected tail
+within that range. Protected candidates still compete in the final stage.
+
+Use nonnegative finite weights and bonuses. Choose
+`0 <= protected < shortlist < depth`. The depth is capped at the input
+size. This option reuses the first-stage scores. It adds no model calls.
+The default leaves the original shortlist unchanged. Calibrate the
+parameters on held-out queries before enabling this option in
+`rerank`, `serve http` or local cascade benchmarks. Keep the boundary
+metadata when comparing reports against a first-stage score file.
+
 Within a single local cross-encoder query, exact duplicate texts share the
 first occurrence's logit before score blending. The ordinary set head also
 keeps duplicates in its input and ties their output scores. This prevents

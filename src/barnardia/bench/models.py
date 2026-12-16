@@ -88,6 +88,7 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             shortlist=args.shortlist,
             first_weight=args.first_weight,
             retrieval_weight=args.retrieval_weight,
+            boundary=args.boundary,
             set_head=args.set_head,
         )
     else:
@@ -111,6 +112,8 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             first_weight=args.first_weight,
             retrieval_weight=args.retrieval_weight,
         )
+        if args.boundary is not None:
+            metadata["boundary"] = vars(args.boundary)
 
     for path in args.panels:
         panel, digest = load_panel(path)

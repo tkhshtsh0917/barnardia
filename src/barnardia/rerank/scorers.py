@@ -12,6 +12,7 @@ from barnardia.train.encoders.embedding.formats import head_recipe
 from barnardia.train.encoders.embedding.head import RankingHead
 from barnardia.train.encoders.embedding.snapshot import verify_snapshot
 
+from .boundary import Boundary
 from .cross_encoder import pair_token_limit, score, tie_identical_texts
 from .retrieval import shortlist_order, validate_weight
 
@@ -61,6 +62,7 @@ def cross_pipeline(
     shortlist: int | None = None,
     first_weight: float = 0.0,
     retrieval_weight: float = 0.0,
+    boundary: Boundary | None = None,
     set_head: Path | None = None,
     max_length: int | None = None,
     checkpoint: Path | None = None,
@@ -68,6 +70,8 @@ def cross_pipeline(
     """Attach set attention only to the last scoring stage."""
     from .set_head import MAX_CANDIDATES
 
+    if boundary is not None:
+        boundary.validate(shortlist)
     if final_model is None:
         if retrieval_weight != 0:
             raise ValueError("retrieval weight requires a cascade")
@@ -85,7 +89,12 @@ def cross_pipeline(
     first = cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint)
     final = cross_scorer(final_model, device, max_length=max_length, set_head=set_head)
     return cascade_scorer(
-        first, final, shortlist, first_weight=first_weight, retrieval_weight=retrieval_weight
+        first,
+        final,
+        shortlist,
+        first_weight=first_weight,
+        retrieval_weight=retrieval_weight,
+        boundary=boundary,
     )
 
 
@@ -105,10 +114,18 @@ def _standardize(scores: torch.Tensor) -> torch.Tensor:
 
 
 def cascade_scorer(
-    first: Scorer, final: Scorer, shortlist: int, *, first_weight: float = 0.0, retrieval_weight: float = 0.0
+    first: Scorer,
+    final: Scorer,
+    shortlist: int,
+    *,
+    first_weight: float = 0.0,
+    retrieval_weight: float = 0.0,
+    boundary: Boundary | None = None,
 ) -> Scorer:
     """Return ordinal scores for the reranked shortlist and the first-stage tail."""
     validate_weight(retrieval_weight)
+    if boundary is not None:
+        boundary.validate(shortlist)
     if type(first_weight) not in (int, float) or not 0 <= first_weight < 1:
         raise ValueError("first weight must be in [0, 1)")
     if type(shortlist) is not int or shortlist < 1:
@@ -119,7 +136,9 @@ def cascade_scorer(
             return final(query, texts)
 
         prior = first(query, texts)["score"].cpu()
-        if retrieval_weight:
+        if boundary is not None:
+            initial = torch.tensor(boundary.order(prior.tolist(), shortlist, retrieval_weight), device="cpu")
+        elif retrieval_weight:
             # Preserve raw logits for fusion on the selected candidates.
             initial = torch.tensor(shortlist_order(prior.tolist(), retrieval_weight), device="cpu")
         else:

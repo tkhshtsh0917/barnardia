@@ -43,6 +43,8 @@ def main(argv):
         if args.set_head:
             snapshots["set_head_sha256"] = sha256(args.set_head.read_bytes()).hexdigest()
         if args.final_model:
+            if args.boundary is not None:
+                snapshots["boundary"] = vars(args.boundary)
             snapshots["first_weight"] = args.first_weight
             snapshots["retrieval_weight"] = args.retrieval_weight
             snapshots["final_model_sha256"] = snapshot_digest(args.final_model)
