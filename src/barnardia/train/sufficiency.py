@@ -76,9 +76,13 @@ def distill_sufficiency(features: torch.Tensor, probabilities: torch.Tensor) -> 
 
 
 def _fit(features: torch.Tensor, correct: torch.Tensor) -> AnswerSufficiency:
-    model = AnswerSufficiency(features.shape[1])
+    with torch.device("cpu"):
+        model = AnswerSufficiency(features.shape[1])
+
     x = features.detach().to(model.mean)
-    target = correct.detach().to(model.mean)
+    # BCE saves targets for backward, which requires a regular tensor even on CPU.
+    target = correct.detach().to(model.mean, copy=True)
+
     model.mean.copy_(x.mean(0))
     model.scale.copy_(x.std(0, correction=0).clamp_min(1e-8))
     x = (x - model.mean) / model.scale

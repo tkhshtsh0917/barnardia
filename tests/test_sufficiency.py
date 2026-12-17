@@ -79,3 +79,29 @@ def test_binary_teacher_matches_supervision():
 def test_reject_invalid_teacher(labels):
     with pytest.raises(ValueError, match="expected"):
         distill_sufficiency(torch.ones(2, 1), torch.tensor(labels))
+
+
+def test_distill_inference_mode_predictions():
+    features = torch.arange(4, dtype=torch.float64).reshape(-1, 1)
+    teacher = fit_sufficiency(features, torch.tensor([False, False, True, True]))
+    with torch.inference_mode():
+        probabilities = teacher(features)
+
+    assert probabilities.is_inference()
+    student = distill_sufficiency(features, probabilities)
+    reference = distill_sufficiency(features, probabilities.clone())
+    assert torch.equal(student(features), reference(features))
+
+
+def test_fit_on_cpu_under_a_different_default_device():
+    features = torch.tensor([[1.0], [2.0]])
+    correct = torch.tensor([False, True])
+    probabilities = correct.double()
+
+    with torch.device("meta"):
+        supervised = fit_sufficiency(features, correct)
+        distilled = distill_sufficiency(features, probabilities)
+
+    for model in (supervised, distilled):
+        assert all(buffer.device.type == "cpu" for buffer in model.buffers())
+    assert torch.equal(supervised(features), distilled(features))
