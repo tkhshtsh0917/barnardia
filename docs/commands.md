@@ -257,6 +257,34 @@ on each side, in baseline then candidate order. This list can be empty
 even when judgments outside the cutoff are missing. The existing loss
 breakdown still requires complete judgments across the panel for that query.
 
+#### Find room to improve the first result
+
+Use `--headroom` alone or with `--diagnostics` to check whether reordering
+the returned documents could replace a negative first result with a
+positive one. Each side uses its own returned prefix up to `--cutoff`.
+This requires no additional model calls.
+
+| Gains in order | Lower | Upper |
+| --- | --- | --- |
+| 0, 1 | 1 | 1 |
+| 0, null | 0 | 1 |
+| null, 1 | 0 | 1 |
+| 1, 1 | 0 | 0 |
+| null | 0 | 0 |
+
+Each row has a `headroom` object with `baseline` and `candidate` details.
+The first known positive rank is one-based or null. When none is known,
+the unjudged count before that rank covers the whole prefix.
+`positive_below_first` can be true even when the first result is positive.
+
+The summary counts queries. `can_improve_lower` counts definite opportunities
+and `can_improve_upper` includes possible ones under missing judgments.
+These are bounds on opportunities, not predicted model gains. A gain of
+1 means a sufficient answer only if the panel was judged for sufficiency.
+`below_cutoff` includes empty lists and can include complete responses.
+Missing positions never supply a hypothetical alternative. Inspect the
+existing completion flags separately.
+
 ### Train and produce reports
 
 ```sh

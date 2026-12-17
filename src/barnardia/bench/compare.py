@@ -15,6 +15,7 @@ from barnardia.train.features.panels import load_panel
 from .artifacts import read_artifact
 from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
+from .headroom import add_headroom
 
 
 class _ComparisonParser(argparse.ArgumentParser):
@@ -39,6 +40,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--diagnostics", action="store_true", help="Include first-result changes and unjudged document IDs"
+    )
+    parser.add_argument(
+        "--headroom",
+        action="store_true",
+        help="Bound possible first-result gains within each returned top list",
     )
     parser.add_argument("--cutoff", type=int, default=10)
     parser.add_argument("--samples", type=int, default=3000)
@@ -114,5 +120,7 @@ def render(args: argparse.Namespace) -> str:
     report = compare(panel, baseline, candidate, args.cutoff, args.samples, args.seed)
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
+    if getattr(args, "headroom", False):
+        add_headroom(report, panel, baseline, candidate)
 
     return json.dumps({"panel_sha256": digest, **report}, ensure_ascii=False, allow_nan=False)

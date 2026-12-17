@@ -319,3 +319,20 @@ def test_diagnostics_for_incomplete_local_result(comparison, tmp_path: Path, cap
     assert detail["first_outcome"] == "missing"
     assert detail["unjudged_ids"] == ["1"]
     assert detail["candidate_first"] == {"id": "1", "gain": None}
+
+
+@pytest.mark.parametrize("extra", [[], ["--diagnostics"]])
+def test_headroom_is_opt_in_and_keeps_old_fields(comparison, tmp_path, capsys, extra):
+    run(tmp_path, *comparison, *extra)
+    original = json.loads(capsys.readouterr().out)
+
+    run(tmp_path, *comparison, *extra, "--headroom")
+    report = json.loads(capsys.readouterr().out)
+    summary = report.pop("headroom")
+    detail = report["rows"][0].pop("headroom")
+
+    assert report == original
+    assert summary["baseline"]["can_improve_lower"] == 1
+    assert summary["candidate"]["can_improve_upper"] == 0
+    assert detail["baseline"]["first_known_positive_rank"] == 2
+    assert detail["candidate"]["positive_below_first"] is True
