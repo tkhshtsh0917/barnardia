@@ -271,6 +271,7 @@ long prefixes. Supply a threshold calibrated for this model and task.
 ```python
 from barnardia.decision import select_prefix
 
+
 def choose(question, ranked, threshold):
     def judge(prefix):
         state = {"question": question, "evidence": list(prefix)}
@@ -295,13 +296,12 @@ existing window selection policy.
 ```python
 from barnardia.decision import scored_blitz
 
+
 def rerank(documents, predict):
     def score(indices):
         return predict([documents[i] for i in indices])
 
-    return scored_blitz(
-        len(documents), score, window_size=4, top_k=3, margin=0.1, max_calls=12
-    )
+    return scored_blitz(len(documents), score, window_size=4, top_k=3, margin=0.1, max_calls=12)
 ```
 
 Provide 3 to 256 documents for this example. The callback receives
