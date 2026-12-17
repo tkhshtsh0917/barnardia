@@ -297,14 +297,24 @@ existing window selection policy.
 from barnardia.decision import scored_blitz
 
 
-def rerank(documents, predict):
+def rerank(documents, predict, *, max_calls):
     def score(indices):
         return predict([documents[i] for i in indices])
 
-    return scored_blitz(len(documents), score, window_size=4, top_k=3, margin=0.1, max_calls=12)
+    return scored_blitz(len(documents), score, window_size=4, top_k=3, margin=0.1, max_calls=max_calls)
+
+
+# Ten candidates with a deterministic example scorer.
+documents = list(range(10))
+print(rerank(documents, lambda batch: [1 / (i + 1) for i in batch], max_calls=12))  # [0, 1, 2]
 ```
 
-Provide 3 to 256 documents for this example. The callback receives
+The API accepts up to 256 candidates. This example requests three results,
+so it needs at least three candidates. Its 12-call budget is specific to
+the demonstration. With the same scorer and 32 candidates, the schedule
+needs 13 calls. Choose a budget for your workload and handle exhaustion.
+
+The callback receives
 zero-based original positions and returns one probability per item in
 window order. Equal scores preserve that order. The result is a list of
 original positions. A call budget limits callback invocations, not the

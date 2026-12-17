@@ -60,3 +60,15 @@ def test_validate_before_scoring():
     for size, margin in [(257, 0), (1, 0), (2, math.nan), (2, -1)]:
         with pytest.raises(ValueError, match="margin|size"):
             scored_blitz(size, pytest.fail, margin=margin, window_size=2, top_k=2, max_calls=1)
+
+
+def test_documented_budget_depends_on_panel_size():
+    def score(indices):
+        return [1 / (i + 1) for i in indices]
+
+    options = dict(window_size=4, top_k=3, margin=0.1)
+    assert scored_blitz(10, score, max_calls=12, **options) == [0, 1, 2]
+
+    with pytest.raises(RuntimeError, match="budget"):
+        scored_blitz(32, score, max_calls=12, **options)
+    assert scored_blitz(32, score, max_calls=13, **options) == [0, 1, 2]
