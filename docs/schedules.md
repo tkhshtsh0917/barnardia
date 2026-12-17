@@ -236,3 +236,29 @@ A missing ID contributes zero. Repeated IDs within a list are invalid.
 Ties follow first appearance. Fetch candidate text in the resulting order.
 Tune weights on development queries. Compare against the strongest single
 retriever and account for embedding, indexing and search costs separately.
+
+## Binary decision servers
+
+Use `barnardia.decision.SystemOne` with a trusted llama.cpp server that
+implements binary decisions. The client sends the full state as JSON.
+Use the instructions and criteria from the served model's training contract.
+
+```python
+from barnardia.decision import SystemOne
+
+client = SystemOne("http://127.0.0.1:8099/v1/systemone")
+state = {
+    "question": "開館年は？",
+    "evidence": [{"number": 1, "source": "FAQ", "title": "沿革", "text": "1987年に開館。"}],
+}
+questions = {"sufficient": ("根拠だけで回答できますか？", "情報が不足", "すべて裏付けあり")}
+score = client.predict(state, questions)["sufficient"]
+```
+
+Each tuple supplies instructions, the false criterion and the true criterion.
+The server must return exactly one finite `noul` score in [0, 1] per key.
+The synchronous client uses a socket timeout (30 seconds by default),
+limits responses to 1 MiB and does not follow redirects or retry.
+Multiple questions share the state in one HTTP request, but servers may
+execute them separately. Check the model supports your task and calibrate
+on held-out examples before using scores to stop retrieval.
