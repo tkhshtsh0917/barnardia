@@ -1,3 +1,6 @@
+mod scored;
+pub use scored::ScoredBlitz;
+
 use std::collections::HashSet;
 
 use super::PreferenceGraph;

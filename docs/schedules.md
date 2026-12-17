@@ -284,3 +284,40 @@ before using `ranked[:result.length]`. If no score reaches the threshold,
 the result reports the last attempted length and an explicit negative
 decision. Consider retrieving more evidence or abstaining. A higher
 score need not imply a correct answer.
+
+## Scored Blitz windows
+
+`barnardia.decision.scored_blitz` runs an adaptive Rust schedule with
+a Python probability callback. It implements the score-gap cycle rule
+from [BlitzRank++](https://arxiv.org/abs/2612.22833v1) on Barnardia's
+existing window selection policy.
+
+```python
+from barnardia.decision import scored_blitz
+
+def rerank(documents, predict):
+    def score(indices):
+        return predict([documents[i] for i in indices])
+
+    return scored_blitz(
+        len(documents), score, window_size=4, top_k=3, margin=0.1, max_calls=12
+    )
+```
+
+Provide 3 to 256 documents for this example. The callback receives
+zero-based original positions and returns one probability per item in
+window order. Equal scores preserve that order. The result is a list of
+original positions. A call budget limits callback invocations, not the
+number of individual decisions or the number of tokens.
+
+For each direction the graph stores the largest observed score gap.
+It rebuilds edges in decreasing strength, breaking ties by original
+source and destination offsets. An edge is discarded only if every hop
+of an accepted reverse path beats it by more than the margin. Remaining
+cycles use the original tie policy. Use `float("inf")` as the unweighted
+control. Select a finite margin on development data in the same score
+scale. The example value is illustrative.
+
+The scheduler calls the scorer sequentially. Budget exhaustion or a
+stalled schedule raises `RuntimeError`. Callback failures propagate.
+Existing permutation callbacks and their replay format remain unchanged.

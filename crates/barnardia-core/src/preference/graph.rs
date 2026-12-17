@@ -14,7 +14,7 @@ pub struct GraphLayer {
 pub struct PreferenceGraph {
     ids: Vec<String>,
     indices: HashMap<String, usize>,
-    edges: HashSet<(usize, usize)>,
+    pub(super) edges: HashSet<(usize, usize)>,
 }
 
 impl PreferenceGraph {
