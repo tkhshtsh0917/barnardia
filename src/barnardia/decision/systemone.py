@@ -76,13 +76,13 @@ def _read_response(response: HTTPResponse) -> bytes:
         raise RuntimeError(f"decision server returned HTTP {response.status}")
 
     limit = 1024 * 1024
+    transfer = response.getheader("Transfer-Encoding")
+    if transfer is not None and (transfer.lower() != "chunked" or not response.chunked):
+        raise ValueError("unsupported decision transfer encoding")
+
     raw = response.getheader("Content-Length")
     if raw is not None:
-        if (
-            response.getheader("Transfer-Encoding") is not None
-            or not raw.strip().isascii()
-            or not raw.strip().isdigit()
-        ):
+        if transfer is not None or not raw.strip().isascii() or not raw.strip().isdigit():
             raise ValueError("invalid decision response length")
         if int(raw) > limit:
             raise ValueError("decision response exceeds 1 MiB")

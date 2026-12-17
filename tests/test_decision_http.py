@@ -62,3 +62,9 @@ def test_enforce_limit_without_declared_length(monkeypatch):
     assert predict(monkeypatch, b"Connection: close", body) == {"yes": 1}
     with pytest.raises(ValueError, match="exceeds"):
         predict(monkeypatch, b"Connection: close", body + b" ")
+
+
+@pytest.mark.parametrize("encoding", [b"gzip", b"gzip, chunked", b"chunked\r\nTransfer-Encoding: gzip"])
+def test_unsupported_transfer_encoding(encoding, monkeypatch):
+    with pytest.raises(ValueError, match="transfer encoding"):
+        predict(monkeypatch, b"Transfer-Encoding: " + encoding)

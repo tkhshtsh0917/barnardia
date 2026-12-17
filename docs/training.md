@@ -963,7 +963,12 @@ against an unchanged shortlist on held-out data.
 Use `barnardia.train.sufficiency.distill_sufficiency(features, probabilities)`
 to train a small CPU logistic head on frozen encoder features. Supply a
 floating matrix of shape `[examples, features]` and a floating vector of
-teacher probabilities in [0, 1]. Each row must describe the exact query
+teacher probabilities in [0, 1]. The targets must give both outcomes
+positive total mass. All-zero and all-one vectors are rejected. You can
+collect predictions under `torch.inference_mode()`. Exit that context
+before fitting the head.
+
+Each row must describe the exact query
 and evidence given to the teacher. For sets, pool the encoder features
 in the same way during fitting and serving. Retain row IDs, pooling rules
 and encoder revision with the fitted state.
