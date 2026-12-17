@@ -957,3 +957,18 @@ Check the reported number of informative queries. Use the returned weight
 as the third field of `--boundary` in a local cascade. Select the fourth
 field (the incumbent bonus) on separate validation queries and compare
 against an unchanged shortlist on held-out data.
+
+## Distill binary evidence decisions
+
+Use `barnardia.train.sufficiency.distill_sufficiency(features, probabilities)`
+to train a small CPU logistic head on frozen encoder features. Supply a
+floating matrix of shape `[examples, features]` and a floating vector of
+teacher probabilities in [0, 1]. Each row must describe the exact query
+and evidence given to the teacher. For sets, pool the encoder features
+in the same way during fitting and serving. Retain row IDs, pooling rules
+and encoder revision with the fitted state.
+
+Save the returned head's `state_dict()` and restore it with
+`AnswerSufficiency(features.shape[1])`. Choose the decision threshold
+using independent development labels. Verify false stops and abstentions
+on held-out questions before shortening production context.

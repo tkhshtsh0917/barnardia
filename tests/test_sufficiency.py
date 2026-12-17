@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from barnardia.evidence.acceptance import acceptance_threshold, retention_threshold
-from barnardia.train.sufficiency import AnswerSufficiency, fit_sufficiency
+from barnardia.train.sufficiency import AnswerSufficiency, distill_sufficiency, fit_sufficiency
 
 
 def test_fit_and_restore_with_constant_features():
@@ -56,3 +56,26 @@ def test_retention_threshold_keeps_ties_and_prefers_more_correct_answers():
 def test_invalid_retention(scores, labels, floor):
     with pytest.raises(ValueError, match="retention|expected"):
         retention_threshold(scores, labels, min_retention=floor)
+
+
+def test_distill_intercept_and_detach():
+    x = torch.ones(3, 2, requires_grad=True)
+    teacher = torch.tensor([0.1, 0.2, 0.3], requires_grad=True)
+    model = distill_sufficiency(x, teacher)
+
+    assert torch.allclose(model(x), torch.full((3,), 0.2, dtype=torch.float64), atol=1e-5)
+    assert x.grad is None
+    assert teacher.grad is None
+
+
+def test_binary_teacher_matches_supervision():
+    x = torch.tensor([[1.0], [2.0], [3.0]])
+    teacher = torch.tensor([0.0, 1.0, 1.0])
+
+    assert torch.equal(distill_sufficiency(x, teacher)(x), fit_sufficiency(x, teacher.bool())(x))
+
+
+@pytest.mark.parametrize("labels", [[1.0], [1, 0], [0.0, 0.0], [1.0, 1.0], [-0.1, 1.0], [0.2, float("nan")]])
+def test_reject_invalid_teacher(labels):
+    with pytest.raises(ValueError, match="expected"):
+        distill_sufficiency(torch.ones(2, 1), torch.tensor(labels))

@@ -55,9 +55,30 @@ def fit_sufficiency(features: torch.Tensor, correct: torch.Tensor) -> AnswerSuff
     if not correct.any() or correct.all():
         raise ValueError("expected both correct and incorrect extracts")
 
+    return _fit(features, correct)
+
+
+def distill_sufficiency(features: torch.Tensor, probabilities: torch.Tensor) -> AnswerSufficiency:
+    """Fit a CPU logistic head from aligned binary teacher probabilities.
+
+    Supply one probability per feature row for the same evidence. Absolute
+    scores retain the teacher's scale. Calibrate stopping separately.
+    """
+    _features(features)
+    if probabilities.shape != (len(features),) or not probabilities.is_floating_point():
+        raise ValueError("expected aligned floating probabilities")
+    if not ((probabilities >= 0) & (probabilities <= 1)).all():
+        raise ValueError("expected finite probabilities in [0, 1]")
+    if (probabilities == 0).all() or (probabilities == 1).all():
+        raise ValueError("expected positive target mass for both outcomes")
+
+    return _fit(features, probabilities)
+
+
+def _fit(features: torch.Tensor, correct: torch.Tensor) -> AnswerSufficiency:
     model = AnswerSufficiency(features.shape[1])
     x = features.detach().to(model.mean)
-    target = correct.to(model.mean)
+    target = correct.detach().to(model.mean)
     model.mean.copy_(x.mean(0))
     model.scale.copy_(x.std(0, correction=0).clamp_min(1e-8))
     x = (x - model.mean) / model.scale
