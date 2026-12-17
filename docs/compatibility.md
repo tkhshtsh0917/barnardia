@@ -82,3 +82,13 @@ Treat strategy routers, finalist interaction heads and reader policy fitting
 in submodules as experimental. Pin the source revision and keep the feature
 definitions, reader settings and training recipe with any learned weights.
 These experiments do not extend the top-level Python API or the replay format.
+
+### Optional review and fusion artifacts in 0.17
+
+Comparison reports keep their previous fields. Blind review works on ranked or scored
+reports with a first result and a text panel. Review keys depend on the query ID, question
+and displayed text order. Regenerate the manifest when those inputs change.
+
+The experimental `barnardia.sufficiency-fusion.v1` file is separate from residual and
+anchored attention files. Older loaders cannot use it. Earlier attention files still use
+their original scoring paths. No fusion is applied by default.

@@ -88,7 +88,8 @@ results per request, and the benchmark measures the top ten.
 
 ### Compare finalists with a set head
 
-Use `--set-head` to apply a trained residual attention head to **one panel of
+Use `--set-head` to apply a trained residual attention head or a
+[sufficiency projection](training.md#fuse-answer-sufficiency-with-relevance) to **one panel of
 1–16 candidates**. For larger pools, select up to 16 finalists first. The
 head only changes the final stage. Reducing `top_k` alone does not limit
 the number of candidates scored.
@@ -110,7 +111,7 @@ documents answer every part of the query.
 This experimental format requires a trusted, separately trained checkpoint.
 No weights ship with the package. The last model must expose a linear
 `classifier` with one output per pair. Use the exact local snapshot and
-effective pair token limit used during training. The head takes the vector
+effective pair token limit used during training. The attention head takes the vector
 entering the classifier concatenated with the raw logit, attends across
 candidates on CPU, and adds a residual to each logit. To package a trained
 `barnardia.rerank.set_head.SetHead(hidden_size)` instance:
