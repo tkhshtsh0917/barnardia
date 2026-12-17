@@ -336,3 +336,27 @@ def test_headroom_is_opt_in_and_keeps_old_fields(comparison, tmp_path, capsys, e
     assert summary["candidate"]["can_improve_upper"] == 0
     assert detail["baseline"]["first_known_positive_rank"] == 2
     assert detail["candidate"]["positive_below_first"] is True
+
+
+def test_headroom_for_empty_and_legacy_partial_judgments(comparison, tmp_path, capsys):
+    panel, baseline, candidate = comparison
+    query = json.loads(panel.read_text())
+    query["candidates"][1]["gain"] = None
+    query["candidates"][3]["gain"] = 1
+    panel.write_text(json.dumps(query) + "\n", encoding="utf-8")
+    baseline["panel_sha256"] = candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+    baseline["rows"][0]["result"] = {"ids": [], "complete": False}
+    candidate.pop("kind")
+
+    run(tmp_path, panel, baseline, candidate, "--headroom")
+    report = json.loads(capsys.readouterr().out)
+    row = report["rows"][0]
+
+    assert report["headroom"]["baseline"]["empty"] == 1
+    assert row["headroom"]["baseline"]["can_improve_upper"] is False
+    assert row["candidate"]["known_positives"] == 2
+    detail = row["headroom"]["candidate"]
+    assert detail["known_positives"] == 1
+    assert detail["unjudged_before_first_known_positive"] == 1
+    assert detail["can_improve_lower"] is False
+    assert detail["can_improve_upper"] is True

@@ -273,6 +273,9 @@ This requires no additional model calls.
 | null | 0 | 0 |
 
 Each row has a `headroom` object with `baseline` and `candidate` details.
+In each row, `headroom.baseline.known_positives` counts positives in the
+returned prefix, while `baseline.known_positives` counts them across the
+whole panel for that question. The same distinction applies to the candidate.
 The first known positive rank is one-based or null. When none is known,
 the unjudged count before that rank covers the whole prefix.
 `positive_below_first` can be true even when the first result is positive.
