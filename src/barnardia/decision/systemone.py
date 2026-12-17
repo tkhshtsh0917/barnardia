@@ -3,7 +3,7 @@
 import json
 import math
 from collections.abc import Mapping
-from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from urllib.parse import urlsplit
 
 
@@ -62,20 +62,37 @@ class SystemOne:
         url = self._url
         transport = HTTPSConnection if url.scheme == "https" else HTTPConnection
         assert url.hostname is not None
-        connection = transport(url.hostname, url.port, timeout=self._timeout)
+        connection = transport(url.hostname, url.port or transport.default_port, timeout=self._timeout)
         try:
             connection.request("POST", url.path or "/", body, {"Content-Type": "application/json"})
-            response = connection.getresponse()
-            if response.status != 200:
-                raise RuntimeError(f"decision server returned HTTP {response.status}")
-
-            limit = 1024 * 1024
-            result = response.read(limit + 1)
-            if len(result) > limit:
-                raise ValueError("decision response exceeds 1 MiB")
-            return result
+            with connection.getresponse() as response:
+                return _read_response(response)
         finally:
             connection.close()
+
+
+def _read_response(response: HTTPResponse) -> bytes:
+    if response.status != 200:
+        raise RuntimeError(f"decision server returned HTTP {response.status}")
+
+    limit = 1024 * 1024
+    raw = response.getheader("Content-Length")
+    if raw is not None:
+        if (
+            response.getheader("Transfer-Encoding") is not None
+            or not raw.strip().isascii()
+            or not raw.strip().isdigit()
+        ):
+            raise ValueError("invalid decision response length")
+        if int(raw) > limit:
+            raise ValueError("decision response exceeds 1 MiB")
+
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        raise ValueError("decision response exceeds 1 MiB")
+    if raw is not None and len(body) != int(raw):
+        raise ValueError("incomplete decision response")
+    return body
 
 
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
