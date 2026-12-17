@@ -262,3 +262,25 @@ limits responses to 1 MiB and does not follow redirects or retry.
 Multiple questions share the state in one HTTP request, but servers may
 execute them separately. Check the model supports your task and calibrate
 on held-out examples before using scores to stop retrieval.
+
+### Stop at a sufficient prefix
+
+Given ranked evidence records numbered from one, ask about increasingly
+long prefixes. Supply a threshold calibrated for this model and task.
+
+```python
+from barnardia.decision import select_prefix
+
+def choose(question, ranked, threshold):
+    def judge(prefix):
+        state = {"question": question, "evidence": list(prefix)}
+        return client.predict(state, questions)["sufficient"]
+
+    return select_prefix(ranked, [1, 3, 5], judge, threshold=threshold)
+```
+
+This example requires at least five records. Inspect `result.sufficient`
+before using `ranked[:result.length]`. If no score reaches the threshold,
+the result reports the last attempted length and an explicit negative
+decision. Consider retrieving more evidence or abstaining. A higher
+score need not imply a correct answer.
