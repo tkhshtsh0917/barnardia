@@ -991,9 +991,7 @@ from barnardia.rerank.sufficiency import export_sufficiency
 
 # One feature row and one teacher probability per query-document pair.
 head = distill_sufficiency(features, probabilities)
-export_sufficiency(
-    head, Path("encoder"), Path("fusion.pt"), max_length=128, weight=0.25
-)
+export_sufficiency(head, Path("encoder"), Path("fusion.pt"), max_length=128, weight=0.25)
 ```
 
 Load the file with the existing `--set-head fusion.pt` option on the direct model or final
