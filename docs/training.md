@@ -977,3 +977,33 @@ Save the returned head's `state_dict()` and restore it with
 `AnswerSufficiency(features.shape[1])`. Choose the decision threshold
 using independent development labels. Verify false stops and abstentions
 on held-out questions before shortening production context.
+
+### Fuse answer sufficiency with relevance
+
+For a frozen single-logit encoder with a linear `classifier`, fit a sufficiency head on the
+**inputs to that classifier** in their original feature order. Keep the same local snapshot,
+tokenizer and effective pair limit when extracting features, exporting and serving.
+
+```python
+from pathlib import Path
+from barnardia.train.sufficiency import distill_sufficiency
+from barnardia.rerank.sufficiency import export_sufficiency
+
+# One feature row and one teacher probability per query-document pair.
+head = distill_sufficiency(features, probabilities)
+export_sufficiency(
+    head, Path("encoder"), Path("fusion.pt"), max_length=128, weight=0.25
+)
+```
+
+Load the file with the existing `--set-head fusion.pt` option on the direct model or final
+stage (at most 16 candidates). For the CLI the effective limit comes from the snapshot
+(`barnardia_max_length`, default 256, capped by the model and tokenizer). Set it before training.
+A mismatched digest, limit or classifier width is rejected. Use an external output file.
+
+The encoder runs once. A float32 projection on its device produces the auxiliary logit.
+On CPU, clip its sigmoid to [1e-10, 1−1e-10] and convert back to logits. Standardize both
+columns separately over the current candidates using population standard deviation floored
+at 1e-8. The weight in (0, 1) controls the auxiliary share. A singleton scores zero.
+These relative scores are not calibrated stopping probabilities. Tune on separate development
+questions and check for near ties when switching devices. No teacher or fitted weights ship.

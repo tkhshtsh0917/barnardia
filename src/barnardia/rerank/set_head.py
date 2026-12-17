@@ -9,6 +9,8 @@ from torch import nn
 from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
 from .cross_encoder import tie_identical_texts
+from .sufficiency import FORMAT as FUSION_FORMAT
+from .sufficiency import SufficiencyFusion
 
 MAX_CANDIDATES = 16
 FORMAT = "barnardia.set-head.v1"
@@ -70,14 +72,16 @@ class AnchoredSetHead(nn.Module):
         return result.scatter(1, order, ranks.expand_as(order))
 
 
-def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> SetHead | AnchoredSetHead:
+def load_set_head(
+    path: Path, snapshot: Path, model: nn.Module, limit: int
+) -> SetHead | AnchoredSetHead | SufficiencyFusion:
     """Require the exact base snapshot, preprocessing limit and classifier geometry."""
     classifier = getattr(model, "classifier", None)
     if not isinstance(classifier, nn.Linear) or classifier.out_features != 1:
         raise ValueError("set head requires a single-output linear classifier")
 
     data = torch.load(path, weights_only=True, map_location="cpu")
-    if not isinstance(data, dict) or data.get("format") not in (FORMAT, ANCHORED_FORMAT):
+    if not isinstance(data, dict) or data.get("format") not in (FORMAT, ANCHORED_FORMAT, FUSION_FORMAT):
         raise ValueError("unsupported set head format")
     if type(data.get("max_length")) is not int or data["max_length"] != limit:
         raise ValueError("set head token limit mismatch")
@@ -85,6 +89,9 @@ def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> S
         raise ValueError("set head snapshot mismatch")
 
     width = classifier.in_features
+    if data["format"] == FUSION_FORMAT:
+        return SufficiencyFusion(data, width).to(classifier.weight.device).eval()
+
     head = SetHead(width) if data["format"] == FORMAT else AnchoredSetHead(SetHead(width), SetHead(width))
     try:
         head.load_state_dict(data.get("state_dict"), strict=True)
@@ -95,7 +102,9 @@ def load_set_head(path: Path, snapshot: Path, model: nn.Module, limit: int) -> S
     return head.eval()
 
 
-def set_scorer(model, tokenizer, head: SetHead | AnchoredSetHead, device: str, limit: int):
+def set_scorer(
+    model, tokenizer, head: SetHead | AnchoredSetHead | SufficiencyFusion, device: str, limit: int
+):
     """Capture a single batch in input order, isolating hooks across requests."""
     lock = Lock()
 
@@ -120,6 +129,10 @@ def set_scorer(model, tokenizer, head: SetHead | AnchoredSetHead, device: str, l
             raise ValueError("expected one classifier input per pair")
         if logits.shape != (count, 1):
             raise ValueError("expected one logit per pair")
+
+        if isinstance(head, SufficiencyFusion):
+            scores = head(captured[0], logits)
+            return {"score": tie_identical_texts(texts, scores)}
 
         features = torch.cat((captured[0], logits), dim=1).float().cpu()
         scores = head(features.unsqueeze(0))[0]
