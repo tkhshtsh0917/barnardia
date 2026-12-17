@@ -185,7 +185,8 @@ def test_output_is_retryable_and_never_overwrites(tmp_path: Path) -> None:
     assert list(output.iterdir()) == [output / "done"]
 
 
-def test_train_and_export_lambdarank(tmp_path: Path) -> None:
+@pytest.mark.parametrize("objective", ["lambdarank", "top1"])
+def test_train_and_export_rank_swaps(tmp_path: Path, objective: str) -> None:
 
     base = tmp_path / "base"
     snapshot_at(base, "bert")
@@ -205,7 +206,7 @@ def test_train_and_export_lambdarank(tmp_path: Path) -> None:
         "--validation-panel",
         valid,
         "--objectives",
-        "lambdarank",
+        objective,
         "--seeds",
         "42",
         "--epochs",
@@ -223,7 +224,7 @@ def test_train_and_export_lambdarank(tmp_path: Path) -> None:
         "--training",
         output,
         "--arm",
-        "lambdarank-supervised",
+        f"{objective}-supervised",
         "--output",
         target,
     )

@@ -235,6 +235,13 @@ change in nDCG@10 if the two candidates traded places. Ranks are computed
 within each training window. Tied scores preserve input order. Two items
 below rank 10 contribute no pairwise loss to each other.
 
+To focus on the first result, use `--objectives top1`. Only swaps
+involving the current leader contribute to the supervised loss. With
+binary gains this rewards replacing a negative leader and protecting
+a positive one. The optional teacher term still covers the whole window.
+Checkpoint selection still uses validation nDCG@10. Check first-result
+accuracy separately before deploying `top1-supervised` or `top1-distilled`.
+
 Use `--arm lambdarank-supervised` with `export-cross`, or
 `--arm lambdarank-distilled` if you trained with teacher scores.
 Compare on held-out queries using the candidate count you expect at

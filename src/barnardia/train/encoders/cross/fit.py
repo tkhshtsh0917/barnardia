@@ -28,7 +28,9 @@ def forward(model, tokenizer, encoded, indices, width):
 
 
 def objective_loss(scores, labels, objective, teacher=None, teacher_weight=1.0, *, set_size=3):
-    if objective == "lambdarank":
+    if objective == "top1":
+        loss = swap_loss(scores, labels, cutoff=1).mean()
+    elif objective == "lambdarank":
         loss = swap_loss(scores, labels, cutoff=10).mean()
     elif objective == "listwise":
         loss = listwise_loss(scores, labels)

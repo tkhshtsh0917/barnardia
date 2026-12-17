@@ -32,7 +32,7 @@ def parser_for(prog: str | None) -> argparse.ArgumentParser:
     parser.add_argument(
         "--objectives",
         nargs="+",
-        choices=("listwise", "setwise", "lambdarank"),
+        choices=("listwise", "setwise", "lambdarank", "top1"),
         default=["listwise", "setwise"],
     )
     parser.add_argument("--modes", nargs="+", choices=("supervised", "distilled"))

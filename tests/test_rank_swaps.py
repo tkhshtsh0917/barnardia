@@ -52,3 +52,16 @@ def test_teacher_can_supply_signal_for_equal_gains() -> None:
 def test_invalid_cutoff(cutoff: int) -> None:
     with pytest.raises(ValueError, match="positive integer"):
         swap_loss(torch.ones(1, 2), torch.ones(1, 2), cutoff)
+
+
+@pytest.mark.parametrize(("labels", "direction"), [([0, 0, 1], 1), ([1, 1, 0], -1)])
+def test_top1_only_compares_the_leader_with_opposite_gains(labels: list[int], direction: int) -> None:
+    scores = torch.tensor([[2.0, 1.0, 0.0]], requires_grad=True)
+
+    loss = objective_loss(scores, torch.tensor([labels]), "top1")
+    loss.backward()
+
+    assert loss.item() == pytest.approx(math.log1p(math.exp(2 * direction)))
+    assert scores.grad[0, 1] == 0
+    assert scores.grad[0, 0] * direction > 0
+    assert scores.grad[0, 2] == -scores.grad[0, 0]
