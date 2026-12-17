@@ -16,6 +16,7 @@ from .artifacts import read_artifact
 from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
 from .headroom import add_headroom
+from .review import manifest, pairs, review_delta
 from .truncation import add_truncation
 
 
@@ -50,6 +51,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--truncation", action="store_true", help="Group first-result changes by input truncation"
     )
+    review = parser.add_mutually_exclusive_group()
+    review.add_argument(
+        "--review-only", action="store_true", help="Emit blind changed pairs including panel text"
+    )
+    review.add_argument("--review-labels", type=Path, help="Read paired Y/P/N/U labels for changed results")
     parser.add_argument("--cutoff", type=int, default=10)
     parser.add_argument("--samples", type=int, default=3000)
     parser.add_argument("--seed", type=int, default=42)
@@ -121,7 +127,17 @@ def render(args: argparse.Namespace) -> str:
     candidate = read_artifact(
         args.candidate, panel, digest, args.cutoff, args.candidate_method, args.candidate_first
     )
+    labels = getattr(args, "review_labels", None)
+    if getattr(args, "review_only", False) or labels is not None:
+        changes = pairs(panel, baseline, candidate, args.seed)
+        if labels is None:
+            return json.dumps(manifest(changes), ensure_ascii=False)
+
     report = compare(panel, baseline, candidate, args.cutoff, args.samples, args.seed)
+    if labels is not None:
+        report["review"] = review_delta(
+            changes, json.loads(labels.read_bytes()), len(panel), args.samples, args.seed
+        )
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
     if getattr(args, "headroom", False):

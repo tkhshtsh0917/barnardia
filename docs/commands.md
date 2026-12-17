@@ -423,3 +423,24 @@ first occurrence's logit before score blending. The ordinary set head also
 keeps duplicates in its input and ties their output scores. This prevents
 numerical noise from splitting identical texts. Anchored heads retain their
 explicit ordinal positions. No tolerance is applied to different texts.
+
+### Review changed first results
+
+Use the same frozen panel, reports, method flags and seed for both calls.
+
+```sh
+barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --review-only --output pairs.json
+barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --review-labels labels.json
+```
+
+Only give reviewers the first output. It contains the query and two panel texts in shuffled order,
+without method names, gains or document IDs. Treat this file as sensitive. Panel text must match
+what you want to judge. The tool cannot recover truncated inputs from scores. Both reports must
+return a first document for every query. Identical first texts count as zero change even across IDs.
+
+Return a JSON array with one object per pair, for example
+`[{"key":"<copy the key>","labels":["Y","P"]}]`. Use Y for sufficient, P for partial,
+N for incorrect and U for unknown. Follow the displayed order. The review section reports
+candidate minus baseline Hit@1 over **all** questions, counting only Y, with worst/best bounds
+for U and a paired query bootstrap interval. The interval assumes independent queries.
+Absolute hit rates require judging unchanged inputs too.

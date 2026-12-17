@@ -360,3 +360,20 @@ def test_headroom_for_empty_and_legacy_partial_judgments(comparison, tmp_path, c
     assert detail["unjudged_before_first_known_positive"] == 1
     assert detail["can_improve_lower"] is False
     assert detail["can_improve_upper"] is True
+
+
+def test_blind_review(comparison, tmp_path, capsys):
+    panel, before, after = comparison
+    after["rows"][0]["scores"]["score"] = [1, 2, 3, 0]
+    run(tmp_path, panel, before, after, "--review-only")
+    (pair,) = json.loads(capsys.readouterr().out)
+    assert set(pair) == {"key", "query", "texts"}
+    assert sorted(pair["texts"]) == ["1", "c"]
+    labels = tmp_path / "review.json"
+    labels.write_text(
+        json.dumps([dict(key=pair["key"], labels=["Y" if t == "c" else "U" for t in pair["texts"]])])
+    )
+    run(tmp_path, panel, before, after, "--review-labels", str(labels))
+    review = json.loads(capsys.readouterr().out)["review"]
+    assert review["delta"] == 1
+    assert review["unknown_bounds"] == [0, 1]
