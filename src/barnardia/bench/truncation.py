@@ -12,6 +12,9 @@ class FirstInput:
         if not tokenizer.is_fast:
             raise ValueError("recording truncation requires a fast tokenizer")
 
+        if getattr(tokenizer.backend_tokenizer.model, "dropout", None):
+            raise ValueError("recording truncation requires a deterministic tokenizer without BPE dropout")
+
         self.tokenizer = tokenizer
         self.limit = limit
 

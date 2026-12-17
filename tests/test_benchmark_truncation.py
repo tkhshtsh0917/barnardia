@@ -7,7 +7,11 @@ import pytest
 from test_benchmark_compare import comparison as comparison
 from test_benchmark_compare import run
 from test_cross_cli_workflow import snapshot_at, write_panel
+from tokenizers import Tokenizer
+from tokenizers.models import BPE
+from transformers import PreTrainedTokenizerFast
 
+from barnardia.bench.truncation import FirstInput
 from barnardia.cli import main
 
 
@@ -93,3 +97,14 @@ def test_reject_inconsistent_record(comparison, tmp_path: Path, bad: dict) -> No
 
     with pytest.raises(SystemExit, match="2"):
         run(tmp_path, panel, baseline, candidate, "--truncation")
+
+
+def test_reject_stochastic_retokenization() -> None:
+    model = BPE({"a": 0, "b": 1, "ab": 2}, [("a", "b")], dropout=0.5)
+    tokenizer = PreTrainedTokenizerFast(tokenizer_object=Tokenizer(model))
+
+    with pytest.raises(ValueError, match="BPE dropout"):
+        FirstInput().bind(tokenizer, 128)
+
+    tokenizer.backend_tokenizer.model.dropout = 0.0
+    FirstInput().bind(tokenizer, 128)

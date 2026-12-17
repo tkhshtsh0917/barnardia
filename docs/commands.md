@@ -260,8 +260,8 @@ breakdown still requires complete judgments across the panel for that query.
 #### Inspect truncation of the first result
 
 Run a cross-encoder benchmark with `--record-truncation` to record
-how much of each winning pair reached the model. Use a fast tokenizer
-and a model without a set head. In a cascade, these counts describe the
+how much of each winning pair reached the model. Use a deterministic fast
+tokenizer with BPE dropout disabled and a model without a set head. In a cascade, these counts describe the
 final model only.
 
 ```sh
