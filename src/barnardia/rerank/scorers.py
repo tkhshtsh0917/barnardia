@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import torch
 from transformers import AutoTokenizer
@@ -16,6 +17,7 @@ from .boundary import Boundary
 from .cross_encoder import pair_token_limit, score, tie_identical_texts
 from .retrieval import shortlist_order, validate_weight
 
+TokenizerHook = Callable[[Any, int], None]
 Scores = dict[str, torch.Tensor]
 Scorer = Callable[[str, list[str]], Scores]
 
@@ -27,6 +29,7 @@ def cross_scorer(
     max_length: int | None = None,
     checkpoint: Path | None = None,
     set_head: Path | None = None,
+    on_tokenizer: TokenizerHook | None = None,
 ) -> Scorer:
     if set_head is not None and checkpoint is not None:
         raise ValueError("export the cross-encoder snapshot before attaching a set head")
@@ -40,6 +43,8 @@ def cross_scorer(
         if type(max_length) is not int or max_length < 1:
             raise ValueError("invalid Barnardia cross-encoder input length")
     max_length = pair_token_limit(model, tokenizer, max_length)
+    if on_tokenizer is not None:
+        on_tokenizer(tokenizer, max_length)
 
     if set_head is not None:
         from .set_head import load_set_head, set_scorer
@@ -66,6 +71,7 @@ def cross_pipeline(
     set_head: Path | None = None,
     max_length: int | None = None,
     checkpoint: Path | None = None,
+    on_final_tokenizer: TokenizerHook | None = None,
 ) -> Scorer:
     """Attach set attention only to the last scoring stage."""
     from .set_head import MAX_CANDIDATES
@@ -79,7 +85,14 @@ def cross_pipeline(
             raise ValueError("first weight requires a cascade")
         if shortlist is not None:
             raise ValueError("a shortlist requires a final model")
-        return cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint, set_head=set_head)
+        return cross_scorer(
+            model,
+            device,
+            max_length=max_length,
+            checkpoint=checkpoint,
+            set_head=set_head,
+            on_tokenizer=on_final_tokenizer,
+        )
 
     if type(shortlist) is not int or shortlist < 1:
         raise ValueError("a final model requires a positive shortlist")
@@ -87,7 +100,9 @@ def cross_pipeline(
         raise ValueError(f"set head accepts at most {MAX_CANDIDATES} finalists")
 
     first = cross_scorer(model, device, max_length=max_length, checkpoint=checkpoint)
-    final = cross_scorer(final_model, device, max_length=max_length, set_head=set_head)
+    final = cross_scorer(
+        final_model, device, max_length=max_length, set_head=set_head, on_tokenizer=on_final_tokenizer
+    )
     return cascade_scorer(
         first,
         final,

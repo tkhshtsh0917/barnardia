@@ -16,6 +16,7 @@ from .artifacts import read_artifact
 from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
 from .headroom import add_headroom
+from .truncation import add_truncation
 
 
 class _ComparisonParser(argparse.ArgumentParser):
@@ -45,6 +46,9 @@ def main(argv: list[str] | None = None) -> None:
         "--headroom",
         action="store_true",
         help="Bound possible first-result gains within each returned top list",
+    )
+    parser.add_argument(
+        "--truncation", action="store_true", help="Group first-result changes by input truncation"
     )
     parser.add_argument("--cutoff", type=int, default=10)
     parser.add_argument("--samples", type=int, default=3000)
@@ -122,5 +126,7 @@ def render(args: argparse.Namespace) -> str:
         add_diagnostics(report, panel, baseline, candidate)
     if getattr(args, "headroom", False):
         add_headroom(report, panel, baseline, candidate)
+    if getattr(args, "truncation", False):
+        add_truncation(report, panel, baseline, candidate)
 
     return json.dumps({"panel_sha256": digest, **report}, ensure_ascii=False, allow_nan=False)

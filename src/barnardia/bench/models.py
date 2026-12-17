@@ -16,6 +16,7 @@ from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 from barnardia.train.features.panels import load_panel
 
 from .artifacts import cross_pairs
+from .truncation import FirstInput
 
 
 def score_panel(rows: list[dict[str, Any]], digest: str, scorer: Scorer) -> dict[str, Any]:
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     parser.add_argument("--encoder-config", type=Path, help="JSON encoder recipe for embedding benchmarks")
     parser.add_argument("--set-head", type=Path)
     parser.add_argument("--final-model", type=Path)
+    parser.add_argument(
+        "--record-truncation", action="store_true", help="Record token counts for the first result"
+    )
     add_weights(parser)
     parser.add_argument("--shortlist", type=int)
     parser.add_argument("--device", default="cpu")
@@ -61,6 +65,9 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
     args = parser.parse_args(argv)
 
     validate_weights(parser, args)
+    if args.record_truncation and (args.kind != "cross" or args.set_head):
+        parser.error("--record-truncation requires --kind cross without a set head")
+    recorder = FirstInput() if args.record_truncation else None
     if args.set_head:
         from barnardia.rerank.set_head import MAX_CANDIDATES
 
@@ -90,6 +97,7 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
             retrieval_weight=args.retrieval_weight,
             boundary=args.boundary,
             set_head=args.set_head,
+            on_final_tokenizer=recorder.bind if recorder else None,
         )
     else:
         scorer = embedding_scorer(args.model, args.device, args.head, config=config)
@@ -123,6 +131,8 @@ def main(argv: list[str] | None = None, *, summarize=None) -> None:
 
         result = score_panel(panel, digest, scorer)
         result.update(metadata)
+        if recorder:
+            recorder.record(panel, result["rows"])
         if args.kind == "cross":
             for row in result["rows"]:
                 row["scored_pairs"] = cross_pairs(len(row["ids"]), args.shortlist)

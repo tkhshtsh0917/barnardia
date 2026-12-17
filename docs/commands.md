@@ -257,6 +257,34 @@ on each side, in baseline then candidate order. This list can be empty
 even when judgments outside the cutoff are missing. The existing loss
 breakdown still requires complete judgments across the panel for that query.
 
+#### Inspect truncation of the first result
+
+Run a cross-encoder benchmark with `--record-truncation` to record
+how much of each winning pair reached the model. Use a fast tokenizer
+and a model without a set head. In a cascade, these counts describe the
+final model only.
+
+```sh
+barnardia bench --kind cross --model ./model --record-truncation --output before panel.jsonl
+barnardia bench --kind cross --model ./updated --record-truncation --output after panel.jsonl
+barnardia bench --kind compare --baseline before/panel.json --candidate after/panel.json \
+  --truncation --diagnostics panel.jsonl
+```
+
+Each recorded row includes `first_input` with the winning document ID
+and two arrays, `query` and `document`. Each array contains the original
+token count followed by the retained count, excluding padding and added
+special tokens. Barnardia re-tokenizes the pair after timing. This adds
+no model calls and stores no additional text.
+
+With `--truncation`, comparison rows identify which part was shortened
+on each side (`query`, `document`, `both`, or `neither`). Missing records,
+including earlier reports, appear as `unknown`. The summary groups query
+counts and first-result ID changes by these two states. A missing
+winner on just one side counts as a change. Use `--diagnostics` to
+check the gains. The winning documents may differ, so these counts do
+not establish that truncation caused a change.
+
 #### Find room to improve the first result
 
 Use `--headroom` alone or with `--diagnostics` to check whether reordering
