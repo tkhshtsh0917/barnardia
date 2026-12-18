@@ -438,7 +438,10 @@ barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json 
 ```
 
 Only give reviewers the first output. It contains the query and two panel texts in shuffled order,
-without method names, gains or document IDs. Treat this file as sensitive. On POSIX, `--output` creates the manifest with owner-only permissions. Protect redirected stdout yourself. Panel text must match
+without method names, gains or document IDs. Treat this file as sensitive. On POSIX, `--output` requests
+mode `0600` for the manifest. It does not strip inherited access control lists (ACLs).
+Use a private directory without inherited grants and protect redirected stdout yourself.
+Panel text must match
 what you want to judge. The tool cannot recover truncated inputs from scores. Both reports must
 return a first document for every query. Identical first texts count as zero change even across IDs.
 
