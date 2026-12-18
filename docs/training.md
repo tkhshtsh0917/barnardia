@@ -1054,8 +1054,9 @@ rerank = refine_scorer(primary, score, width=3, max_gap=0.4, weight=0.25)
 
 At or below the gap threshold the second scorer sees only the first three texts
 in primary rank order. Each scorer's values are standardized on those texts
-before blending. The remaining order is unchanged. Both paths return ordinal
-scores, so apply this step after any fusion that needs the original logits.
+before blending. Tied results keep their primary order. The remaining order
+is unchanged. Both paths return ordinal scores, so apply this step after
+any fusion that needs the original logits.
 
 #### Expand a lexical query
 
@@ -1073,9 +1074,22 @@ terms = rm3_query(
 )
 ```
 
+To use the decoder scores above, tokenize those same two documents in the
+same order. Convert the score tensor to a list of log weights. This example
+uses lowercase words with trailing punctuation removed for the lexical index.
+
+```python
+terms = rm3_query(
+    ["when", "does", "registration", "open"],
+    [["registration", "opens", "in", "may"], ["see", "our", "map"]],
+    log_weights=values["score"].tolist(),
+)
+```
+
 The default keeps up to 200 feedback terms and assigns 60% of the mass to
-the original query. Compare with equal log weights to isolate the effect of
-the decoder. Rescaling log weights changes how strongly a document contributes.
+the original query. Ties at the cutoff favor the first term encountered.
+Compare with equal log weights to isolate the effect of the decoder. Rescaling
+log weights changes how strongly a document contributes.
 
 #### Distill two teachers without serving a decoder
 

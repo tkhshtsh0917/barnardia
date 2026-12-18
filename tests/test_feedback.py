@@ -25,3 +25,38 @@ def test_trim_and_renormalize_only_feedback():
 def test_malformed_feedback(docs, weights):
     with pytest.raises(ValueError, match="expected"):
         rm3_query(["x"], docs, weights)
+
+
+@pytest.mark.parametrize("count", [1, 49, 98])
+def test_equal_empirical_mass_prefers_first_term_at_cutoff(count):
+    result = rm3_query(["q"], [["a"] * count, ["b"]], [0, 0], max_terms=1)
+    assert result == {"q": 0.6, "a": 0.4}
+
+
+def test_cutoff_respects_equal_mass_accumulated_across_documents():
+    docs = [list("aaaccccccc"), list("bccccccccc"), list("bbcccccccc")]
+    # a contributes 3/10 once, b contributes 1/10 and 2/10 separately.
+    result = rm3_query(["q"], docs, [0, 0, 0], max_terms=2)
+    assert set(result) == {"q", "a", "c"}
+
+
+@pytest.mark.parametrize(
+    ("query", "docs", "weights"),
+    [
+        ({"a": 40, "b": 20}, [["a"]], [0]),
+        (["q"], [{"a": 20}], [0]),
+        (["q"], {("a",): 1}, [0]),
+        (["q"], [["a"]], {0: 1}),
+        (["q"], [["a"]], b"0"),
+        (["q"], [None], [0]),
+        (["q"], [["a"]], None),
+    ],
+)
+def test_reject_non_sequence_containers(query, docs, weights):
+    with pytest.raises(ValueError, match="expected"):
+        rm3_query(query, docs, weights)
+
+
+def test_cutoff_preserves_a_real_weight_difference():
+    result = rm3_query(["q"], [["a"], ["b"]], [-1e-15, 0], max_terms=1)
+    assert result == {"q": 0.6, "b": 0.4}
