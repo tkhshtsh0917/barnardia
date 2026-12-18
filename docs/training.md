@@ -1076,3 +1076,27 @@ terms = rm3_query(
 The default keeps up to 200 feedback terms and assigns 60% of the mass to
 the original query. Compare with equal log weights to isolate the effect of
 the decoder. Rescaling log weights changes how strongly a document contributes.
+
+#### Distill two teachers without serving a decoder
+
+Align every query and document ID before constructing the tensors. Use complete
+panels of equal width, with no padding. The last dimension of `features` contains
+the frozen encoder's classifier inputs.
+
+```python
+from barnardia.train.panel_teachers import distill_panel_teachers
+
+head = distill_panel_teachers(
+    features,            # [queries, candidates, hidden]
+    answer_probabilities,  # [queries, candidates]
+    query_log_likelihoods,  # [queries, candidates]
+    ranking_weight=0.5,
+)
+```
+
+The ranking teacher contributes the sigmoid of the standardized scores within
+each query. A constant panel contributes 0.5. A weight of zero keeps the original
+answer targets. A weight of one uses only the ranking teacher. Use the resulting
+head with `export_sufficiency` for ranking. Keep it separate from any probability
+threshold used to stop retrieval. Compare both teachers alone and together on
+the same held-out panels before enabling the blend.
