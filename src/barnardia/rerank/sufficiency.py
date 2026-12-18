@@ -36,12 +36,13 @@ def export_sufficiency(
     if not head.scale.isfinite().all() or (head.scale <= 0).any():
         raise ValueError("expected finite positive feature scales")
 
-    # Subtract the representable center before projection. Only the rounding
-    # residual belongs in the bias, avoiding cancellation for low-variance features.
-    center = head.mean.float()
-    coefficients = head.weight[:-1] / head.scale
-    bias = head.weight[-1] + (center.double() - head.mean) @ coefficients
-    projection = torch.cat((coefficients, bias.view(1))).double().cpu().detach()
+    # Keep centering explicit so the bias does not absorb a large common offset.
+    center = head.mean.detach().cpu().double()
+    if not center.isfinite().all():
+        raise ValueError("invalid sufficiency center")
+    weights = head.weight.detach().cpu().double()
+    coefficients = weights[:-1] / head.scale.detach().cpu().double()
+    projection = torch.cat((coefficients, weights[-1:]))
     _validate(weight, projection, head.mean.numel())
 
     data = dict(
@@ -50,7 +51,7 @@ def export_sufficiency(
         model_sha256=snapshot_digest(snapshot),
         weight=weight,
         projection=projection,
-        center=center.detach().cpu(),
+        center=center,
     )
     with TemporaryDirectory(dir=output.parent.resolve(strict=True)) as directory:
         staged = Path(directory) / "fusion.pt"
@@ -59,7 +60,7 @@ def export_sufficiency(
 
 
 class SufficiencyFusion(nn.Module):
-    """Project on the encoder device and transfer just two logits per candidate."""
+    """Evaluate the small final window in float64 before standardizing near ties."""
 
     def __init__(self, data: dict, width: int):
         super().__init__()
@@ -72,22 +73,23 @@ class SufficiencyFusion(nn.Module):
             if (
                 not isinstance(center, torch.Tensor)
                 or center.shape != (width,)
-                or center.dtype != torch.float32
+                or center.dtype not in (torch.float32, torch.float64)
                 or not center.isfinite().all()
             ):
                 raise ValueError("invalid sufficiency center")
 
-        self.register_buffer("center", center)
+        self.register_buffer("center", center.double())
         self.weight = data["weight"]
-        self.register_buffer("projection", projection.float())
+        self.register_buffer("projection", projection)
 
     def forward(
         self, features: torch.Tensor, logits: torch.Tensor, *, texts: list[str] | None = None
     ) -> torch.Tensor:
-        auxiliary = nn.functional.linear(
-            features.float() - self.center, self.projection[:-1].view(1, -1), self.projection[-1:]
-        )
-        pair = torch.cat((logits.float(), auxiliary), dim=1).cpu().double()
+        # A float32 projection can round every logit in a narrow window to
+        # the same value. Transfer once and use the same precision as training.
+        batch = torch.cat((features, logits), dim=1).cpu().double()
+        auxiliary = (batch[:, :-1] - self.center) @ self.projection[:-1] + self.projection[-1]
+        pair = torch.stack((batch[:, -1], auxiliary), dim=1)
         if not pair.isfinite().all():
             raise ValueError("nonfinite fusion logits")
 

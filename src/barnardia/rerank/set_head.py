@@ -96,7 +96,7 @@ def load_set_head(
 
     width = classifier.in_features
     if data["format"] in (FUSION_FORMAT, LEGACY_FUSION_FORMAT):
-        return SufficiencyFusion(data, width).to(classifier.weight.device).eval()
+        return SufficiencyFusion(data, width).eval()
 
     head = SetHead(width) if data["format"] == FORMAT else AnchoredSetHead(SetHead(width), SetHead(width))
     try:

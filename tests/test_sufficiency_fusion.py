@@ -120,3 +120,31 @@ def test_centered_projection_preserves_low_variance_order(tmp_path):
     torch.save(data, path)
     legacy = load_set_head(path, tmp_path, model, 16)
     torch.testing.assert_close(legacy(base[:, None], base[:, None]), z(base.double()))
+
+
+@pytest.mark.parametrize("cast", [False, True])
+def test_inference_can_have_much_less_variation_than_training(tmp_path, cast):
+    from barnardia.train.sufficiency import distill_sufficiency
+
+    (tmp_path / "config.json").write_text("{}")
+    model = nn.Module()
+    model.classifier = nn.Linear(2, 1)
+    i = torch.arange(4).float()
+    train = torch.stack([i, torch.zeros_like(i)], 1)
+    head = distill_sufficiency(train, torch.tensor([0.8, 0.8, 0.9, 0.99]))
+    if cast:
+        head.float()
+    path = tmp_path / "head.pt"
+    export_sufficiency(head, tmp_path, path, max_length=16, weight=0.25)
+    fusion = load_set_head(path, tmp_path, model, 16)
+
+    base = torch.tensor([0.0, 0.0, 1.0, 0.98])
+    x = torch.stack([0.5 + i * 2**-23, base], 1)
+
+    def z(t):
+        return (t - t.mean()) / t.std(correction=0)
+
+    expected = 0.75 * z(base.double()) + 0.25 * z(head.double()(x).logit())
+    actual = fusion(x, base[:, None])
+    torch.testing.assert_close(actual, expected, atol=1e-7, rtol=1e-7)
+    assert actual.argmax().item() == 3
