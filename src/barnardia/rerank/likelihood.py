@@ -32,7 +32,6 @@ def query_tokens(
 
     def tokens(text: str) -> list[int]:
         ids = encode(text)
-        # Negative labels such as -100 would silently skip query tokens in cross entropy.
         if not isinstance(ids, list) or any(type(i) is not int or not 0 <= i < 2**63 for i in ids):
             raise ValueError("expected a list of nonnegative token IDs")
         return ids
@@ -50,17 +49,50 @@ def query_tokens(
     return QueryTokens([doc + instruction for doc in documents], target)
 
 
+def _validate_input_ids(model: Any, tokens: QueryTokens) -> None:
+    get_embeddings = getattr(model, "get_input_embeddings", None)
+    try:
+        embeddings = get_embeddings() if callable(get_embeddings) else None
+    except NotImplementedError:
+        embeddings = None
+    size = getattr(embeddings, "num_embeddings", None)
+    if size is None:
+        size = getattr(getattr(model, "config", None), "vocab_size", None)
+
+    # The last target token only indexes output logits. Some decoders have
+    # different input and output vocabularies.
+    if isinstance(size, int) and (
+        any(max(row) >= size for row in tokens.contexts) or any(i >= size for i in tokens.target[:-1])
+    ):
+        raise ValueError("token outside the decoder input vocabulary")
+
+
+def _target_log_probs(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+    # Separate the target from the sum so log(1 + tiny) retains the tail
+    # probability even when the correctly predicted token dominates.
+    if logits.dtype != torch.float64:
+        logits = logits.float()
+    shifted = logits - logits.amax(dim=-1, keepdim=True)
+    target = shifted.gather(-1, labels.unsqueeze(-1)).squeeze(-1)
+    shifted.scatter_(-1, labels.unsqueeze(-1), -torch.inf)
+    others = shifted.logsumexp(dim=-1)
+    return -torch.logaddexp(torch.zeros_like(target), others - target)
+
+
 def _score_batch(model: Any, contexts: list[list[int]], target: list[int], device: str) -> torch.Tensor:
     # Right padding never precedes a scored token. Use a valid token even
     # for tokenizers without a pad ID and omit the final unused input.
     rows = [context + target[:-1] for context in contexts]
     width = max(map(len, rows))
-    ids = torch.tensor([r + [target[0]] * (width - len(r)) for r in rows], device=device)
+    ids = torch.tensor([r + [r[0]] * (width - len(r)) for r in rows], device=device)
     lengths = torch.tensor([len(r) for r in rows], device=device)
     positions = torch.arange(width, device=device)
     mask = positions[None, :] < lengths[:, None]
 
-    logits = model(input_ids=ids, attention_mask=mask.long(), use_cache=False).logits
+    try:
+        logits = model(input_ids=ids, attention_mask=mask.long(), use_cache=False).logits
+    except IndexError as error:
+        raise ValueError("decoder rejected input indices, check vocabulary and context length") from error
     if logits.ndim != 3 or logits.shape[:2] != ids.shape:
         raise ValueError("expected causal logits for every input token")
 
@@ -72,10 +104,7 @@ def _score_batch(model: Any, contexts: list[list[int]], target: list[int], devic
     indices = lengths[:, None] - len(target) + torch.arange(len(target), device=device)
     selected = logits[torch.arange(len(rows), device=device)[:, None], indices]
     labels = torch.tensor(target, device=device).expand(len(rows), -1)
-    losses = torch.nn.functional.cross_entropy(
-        selected.float().flatten(0, 1), labels.reshape(-1), reduction="none"
-    )
-    return -losses.reshape(labels.shape).cpu().double().sum(dim=1)
+    return _target_log_probs(selected, labels).cpu().double().sum(dim=1)
 
 
 def likelihood_scorer(
@@ -99,6 +128,7 @@ def likelihood_scorer(
             raise ValueError("expected an evaluation-mode decoder")
 
         tokens = query_tokens(encode, query, texts, prompt, max_length)
+        _validate_input_ids(model, tokens)
         scores = torch.cat(
             [
                 _score_batch(model, tokens.contexts[i : i + batch_size], tokens.target, device)

@@ -107,3 +107,57 @@ def test_reject_target_outside_output_vocabulary():
     score = likelihood_scorer(model, Digits(), prompt="0", max_length=4)
     with pytest.raises(ValueError, match="vocabulary"):
         score("9", ["1"])
+
+
+@pytest.mark.parametrize(
+    ("dtype", "first", "second"),
+    [(torch.float32, 17.0, 19.0), (torch.float64, 1.0, 1.00000001)],
+)
+def test_preserve_distinct_likelihoods_for_confident_or_precise_logits(dtype, first, second):
+    class Decoder(torch.nn.Module):
+        def forward(self, input_ids, **kwargs):
+            logits = torch.zeros(*input_ids.shape, 2, dtype=dtype)
+            logits[:, -1, 1] = torch.tensor([first, second], dtype=dtype)
+            return SimpleNamespace(logits=logits)
+
+    score = likelihood_scorer(Decoder().eval(), Digits(), prompt="0", max_length=3, batch_size=2)
+    values = score("1", ["0", "1"])["score"]
+    expected = -torch.log1p(torch.exp(-torch.tensor([first, second], dtype=torch.double)))
+
+    assert values[0] < values[1] < 0
+    torch.testing.assert_close(values, expected, atol=0, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("query", "document", "prompt"), [("91", "1", "0"), ("1", "9", "0"), ("1", "1", "9")]
+)
+def test_validate_known_input_vocabulary_before_forward(query, document, prompt):
+    class Decoder(torch.nn.Module):
+        def get_input_embeddings(self):
+            return SimpleNamespace(num_embeddings=3)
+
+        def forward(self, **kwargs):
+            pytest.fail("invalid input reached decoder")
+
+    score = likelihood_scorer(Decoder().eval(), Digits(), prompt=prompt, max_length=8)
+    with pytest.raises(ValueError, match="vocabulary"):
+        score(query, [document])
+
+
+def test_right_padding_never_embeds_a_target_only_id():
+    model = Bigram().eval()
+    model.table = torch.eye(3)
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=5, batch_size=2)
+
+    with pytest.raises(ValueError, match="vocabulary"):
+        score("9", ["00", "1"])
+
+
+def test_report_unknown_input_vocabulary_errors_with_their_original_cause():
+    model = Bigram().eval()
+    model.table = torch.eye(3)
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=6)
+
+    with pytest.raises(ValueError, match="vocabulary") as error:
+        score("91", ["1"])
+    assert isinstance(error.value.__cause__, IndexError)
