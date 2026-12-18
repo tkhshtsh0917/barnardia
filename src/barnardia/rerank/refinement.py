@@ -1,15 +1,17 @@
 """Spend a second scoring pass only on close decisions."""
 
+from collections.abc import Mapping
 from math import isfinite
 
 import torch
 
 from .cross_encoder import tie_identical_texts
-from .scorers import Scorer, Scores, _standardize
+from .scorers import Scorer, Scores, _standardize, _validate_panel
 
 
 def _values(scorer: Scorer, query: str, texts: list[str]) -> torch.Tensor:
-    values = scorer(query, texts.copy()).get("score")
+    result = scorer(query, list(texts))
+    values = result.get("score") if isinstance(result, Mapping) else None
     if (
         not isinstance(values, torch.Tensor)
         or not values.is_floating_point()
@@ -38,8 +40,7 @@ def refine_scorer(primary: Scorer, secondary: Scorer, *, width: int, max_gap: fl
 
     @torch.inference_mode()
     def run(query: str, texts: list[str]) -> Scores:
-        if not texts:
-            raise ValueError("expected at least one candidate")
+        _validate_panel(query, texts)
 
         prior = _values(primary, query, texts)
         order = prior.argsort(descending=True, stable=True)

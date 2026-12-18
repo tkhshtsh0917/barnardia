@@ -1,6 +1,6 @@
 """Load local models and create scorers shared by evaluation and serving."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -113,10 +113,26 @@ def cross_pipeline(
     )
 
 
+def _validate_panel(query: str, texts: Sequence[str]) -> None:
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("expected a nonempty query")
+    if (
+        not isinstance(texts, Sequence)
+        or isinstance(texts, (str, bytes, bytearray))
+        or not texts
+        or any(not isinstance(text, str) or not text.strip() for text in texts)
+    ):
+        raise ValueError("expected a nonempty sequence of document strings")
+
+
 def _standardize(scores: torch.Tensor) -> torch.Tensor:
     values = scores.to(device="cpu", dtype=torch.float64)
     if values.ndim != 1 or not values.isfinite().all():
         raise ValueError("expected a finite score vector")
+
+    if len(values) == 2:
+        # Two population z-scores are exactly opposite, even across different scales.
+        return (values - values.flip(0)).sign()
 
     scale = values.abs().max()
     if scale == 0:

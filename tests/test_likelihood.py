@@ -68,3 +68,24 @@ def test_context_changes_the_score():
     model.train()
     with pytest.raises(ValueError, match="evaluation"):
         score("1", ["2"])
+
+
+@pytest.mark.parametrize(
+    ("query", "texts", "prompt"),
+    [("1", "12", "0"), ("1", {"2": 1}, "0"), ("1", [None], "0"), (1, ["2"], "0"), ("1", ["2"], None)],
+)
+def test_reject_invalid_fields_before_tokenizing(query, texts, prompt):
+    with pytest.raises(ValueError, match="expected"):
+        query_tokens(lambda s: pytest.fail("invalid input reached tokenizer"), query, texts, prompt, 8)
+
+
+def test_forward_likelihood_scores_to_feedback():
+    from barnardia.rerank.feedback import rm3_query
+
+    model = Bigram().eval()
+    model.table = torch.eye(3)
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=4)
+    values = score("1", ["2", "1"])
+
+    weights = rm3_query(["1"], [["2"], ["1"]], values["score"].tolist())
+    assert weights == pytest.approx({"1": 0.8, "2": 0.2})

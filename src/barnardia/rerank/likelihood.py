@@ -7,7 +7,7 @@ from typing import Any
 import torch
 
 from .cross_encoder import tie_identical_texts
-from .scorers import Scorer, Scores
+from .scorers import Scorer, Scores, _validate_panel
 
 
 @dataclass(frozen=True)
@@ -26,9 +26,8 @@ def query_tokens(
     Encode each field separately. The same continuation must be scored for
     every document, even when the tokenizer merges across word boundaries.
     """
-    if not query.strip() or not texts or any(not text.strip() for text in texts):
-        raise ValueError("expected a nonempty query and documents")
-    if type(max_length) is not int or max_length < 2 or not prompt.strip():
+    _validate_panel(query, texts)
+    if type(max_length) is not int or max_length < 2 or not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("expected a prompt and a positive context budget")
 
     target = encode(query)

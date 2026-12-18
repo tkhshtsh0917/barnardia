@@ -59,3 +59,33 @@ def test_reject_misaligned_secondary_scores(bad):
     run = refine_scorer(primary, second, width=3, max_gap=1, weight=0.1)
     with pytest.raises(ValueError, match="per candidate"):
         run("q", ["1", "2"])
+
+
+@pytest.mark.parametrize(("weight", "winner"), [(0.5, 0), (0.5000000000000001, 1), (0.49999999999999994, 0)])
+@pytest.mark.parametrize("texts", [["1", "0"], ["1", "0", "-1"]])
+def test_two_opposing_scores_cancel_only_at_equal_weight(texts, weight, winner):
+    def second(query, documents):
+        assert documents == ["1", "0"]
+        return {"score": torch.tensor([-10.0, -3.0])}
+
+    run = refine_scorer(primary, second, width=2, max_gap=1, weight=weight)
+    scores = run("q", texts)["score"]
+    assert scores.argmax().item() == winner
+    assert scores.argmin().item() == (2 if len(texts) == 3 else 1 - winner)
+
+
+@pytest.mark.parametrize("texts", ["ab", {"a": 1}, [None], []])
+def test_reject_invalid_panel_before_calling_primary(texts):
+    def unused(*args):
+        pytest.fail("invalid panel reached scorer")
+
+    run = refine_scorer(unused, unused, width=2, max_gap=1, weight=0.5)
+    with pytest.raises(ValueError, match="expected"):
+        run("q", texts)
+
+
+@pytest.mark.parametrize("output", [None, [], torch.ones(2)])
+def test_reject_non_mapping_scorer_results(output):
+    run = refine_scorer(lambda q, ds: output, primary, width=2, max_gap=1, weight=0.5)
+    with pytest.raises(ValueError, match="expected"):
+        run("q", ["a", "b"])
