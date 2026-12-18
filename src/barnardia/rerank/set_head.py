@@ -10,6 +10,7 @@ from barnardia.train.encoders.embedding.snapshot import snapshot_digest
 
 from .cross_encoder import tie_identical_texts
 from .sufficiency import FORMAT as FUSION_FORMAT
+from .sufficiency import LEGACY_FORMAT as LEGACY_FUSION_FORMAT
 from .sufficiency import SufficiencyFusion
 
 MAX_CANDIDATES = 16
@@ -81,7 +82,12 @@ def load_set_head(
         raise ValueError("set head requires a single-output linear classifier")
 
     data = torch.load(path, weights_only=True, map_location="cpu")
-    if not isinstance(data, dict) or data.get("format") not in (FORMAT, ANCHORED_FORMAT, FUSION_FORMAT):
+    if not isinstance(data, dict) or data.get("format") not in (
+        FORMAT,
+        ANCHORED_FORMAT,
+        FUSION_FORMAT,
+        LEGACY_FUSION_FORMAT,
+    ):
         raise ValueError("unsupported set head format")
     if type(data.get("max_length")) is not int or data["max_length"] != limit:
         raise ValueError("set head token limit mismatch")
@@ -89,7 +95,7 @@ def load_set_head(
         raise ValueError("set head snapshot mismatch")
 
     width = classifier.in_features
-    if data["format"] == FUSION_FORMAT:
+    if data["format"] in (FUSION_FORMAT, LEGACY_FUSION_FORMAT):
         return SufficiencyFusion(data, width).to(classifier.weight.device).eval()
 
     head = SetHead(width) if data["format"] == FORMAT else AnchoredSetHead(SetHead(width), SetHead(width))
@@ -131,8 +137,7 @@ def set_scorer(
             raise ValueError("expected one logit per pair")
 
         if isinstance(head, SufficiencyFusion):
-            scores = head(captured[0], logits)
-            return {"score": tie_identical_texts(texts, scores)}
+            return {"score": head(captured[0], logits, texts=texts)}
 
         features = torch.cat((captured[0], logits), dim=1).float().cpu()
         scores = head(features.unsqueeze(0))[0]

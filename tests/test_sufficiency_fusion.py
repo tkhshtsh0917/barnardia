@@ -65,3 +65,58 @@ def test_local_fusion(tmp_path):
     scores = scorer("query", ["a", "b", "a"])["score"]
     assert scores.isfinite().all()
     assert scores[0] == scores[2]
+
+
+def test_duplicate_noise_cannot_shift_window_statistics():
+    from barnardia.rerank.sufficiency import FORMAT, SufficiencyFusion
+
+    data = dict(
+        format=FORMAT,
+        weight=0.45,
+        projection=torch.tensor([1.0, 0.0], dtype=torch.float64),
+        center=torch.zeros(1),
+    )
+    fusion = SufficiencyFusion(data, 1)
+    eps = 2**-23
+    clean = torch.tensor([[1.0], [1.0], [0.0]])
+    noisy = clean.clone()
+    noisy[1] += eps
+    logits = torch.tensor([[1.0], [1.0 + 2 * eps], [1.0 + eps]])
+    expected = fusion(clean, logits[[0, 0, 2]])
+    actual = fusion(noisy, logits, texts=["a", "a", "b"])
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert actual.argmax().item() == 2
+
+
+def test_centered_projection_preserves_low_variance_order(tmp_path):
+    from barnardia.train.sufficiency import distill_sufficiency
+
+    (tmp_path / "config.json").write_text("{}")
+    model = nn.Module()
+    model.classifier = nn.Linear(1, 1)
+    x = 1 + torch.arange(4).float()[:, None] * 2**-23
+    head = distill_sufficiency(x, torch.tensor([0.0, 0.4, 0.6, 1.0]))
+    path = tmp_path / "fusion.pt"
+    export_sufficiency(head, tmp_path, path, max_length=16, weight=0.25)
+    fusion = load_set_head(path, tmp_path, model, 16)
+    base = torch.tensor([0.0, 0.0, 1.0, 0.88])
+
+    def z(t):
+        return (t - t.mean()) / t.std(correction=0)
+
+    expected = 0.75 * z(base.double()) + 0.25 * z(head(x).logit())
+    actual = fusion(x, base[:, None])
+    torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-6)
+    assert actual.argmax().item() == 3
+
+    data = torch.load(path, weights_only=True)
+    del data["center"]
+    torch.save(data, path)
+    with pytest.raises(ValueError, match="center"):
+        load_set_head(path, tmp_path, model, 16)
+
+    data["format"] = "barnardia.sufficiency-fusion.v1"
+    data["projection"] = torch.tensor([1.0, 0.0], dtype=torch.float64)
+    torch.save(data, path)
+    legacy = load_set_head(path, tmp_path, model, 16)
+    torch.testing.assert_close(legacy(base[:, None], base[:, None]), z(base.double()))

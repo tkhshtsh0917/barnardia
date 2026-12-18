@@ -89,6 +89,9 @@ Comparison reports keep their previous fields. Blind review works on ranked or s
 reports with a first result and a text panel. Review keys depend on the query ID, question
 and displayed text order. Regenerate the manifest when those inputs change.
 
-The experimental `barnardia.sufficiency-fusion.v1` file is separate from residual and
-anchored attention files. Older loaders cannot use it. Earlier attention files still use
+New exports use `barnardia.sufficiency-fusion.v2` and store the feature center.
+The loader still accepts v1 projections with their original folded bias. Re-export
+from training to benefit from improved precision on low-variance features.
+Both sufficiency formats are separate from residual and
+anchored attention files. Older loaders cannot use v2. Earlier attention files still use
 their original scoring paths. No fusion is applied by default.

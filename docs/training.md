@@ -999,7 +999,8 @@ stage (at most 16 candidates). For the CLI the effective limit comes from the sn
 (`barnardia_max_length`, default 256, capped by the model and tokenizer). Set it before training.
 A mismatched digest, limit or classifier width is rejected. Use an external output file.
 
-The encoder runs once. A float32 projection on its device produces the auxiliary logit.
+The encoder runs once. A centered float32 projection on its device produces the auxiliary logit.
+Exact duplicate texts reuse the first pair of logits before normalization.
 On CPU, clip its sigmoid to [1e-10, 1−1e-10] and convert back to logits. Standardize both
 columns separately over the current candidates using population standard deviation floored
 at 1e-8. The weight in (0, 1) controls the auxiliary share. A singleton scores zero.
