@@ -1056,3 +1056,23 @@ At or below the gap threshold the second scorer sees only the first three texts
 in primary rank order. Each scorer's values are standardized on those texts
 before blending. The remaining order is unchanged. Both paths return ordinal
 scores, so apply this step after any fusion that needs the original logits.
+
+#### Expand a lexical query
+
+Use the same analyzer for the query, feedback documents and search index.
+Pass aligned log scores to `rm3_query`. It returns term weights for a second
+retrieval pass. It does not contact the index.
+
+```python
+from barnardia.rerank.feedback import rm3_query
+
+terms = rm3_query(
+    ["registration"],
+    [["registration", "opens", "May"], ["campus", "map"]],
+    log_weights=[-5.0, -12.0],
+)
+```
+
+The default keeps up to 200 feedback terms and assigns 60% of the mass to
+the original query. Compare with equal log weights to isolate the effect of
+the decoder. Rescaling log weights changes how strongly a document contributes.
