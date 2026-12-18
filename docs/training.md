@@ -1037,3 +1037,22 @@ a query. A high score does not establish that the passage answers the question.
 
 Move the model to the selected device before setting `device`. The default batch
 size is one because a decoder can return full vocabulary logits at every position.
+
+#### Limit the second pass to close decisions
+
+Use a primary scorer that returns raw floating scores. Choose the maximum top-two
+gap on held-out queries. In this example `score` is the decoder scorer above.
+
+```python
+from pathlib import Path
+from barnardia.rerank.refinement import refine_scorer
+from barnardia.rerank.scorers import cross_scorer
+
+primary = cross_scorer(Path("./encoder"), "cpu")
+rerank = refine_scorer(primary, score, width=3, max_gap=0.4, weight=0.25)
+```
+
+At or below the gap threshold the second scorer sees only the first three texts
+in primary rank order. Each scorer's values are standardized on those texts
+before blending. The remaining order is unchanged. Both paths return ordinal
+scores, so apply this step after any fusion that needs the original logits.
