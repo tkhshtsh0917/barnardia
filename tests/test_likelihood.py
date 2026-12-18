@@ -111,7 +111,7 @@ def test_reject_target_outside_output_vocabulary():
 
 @pytest.mark.parametrize(
     ("dtype", "first", "second"),
-    [(torch.float32, 17.0, 19.0), (torch.float64, 1.0, 1.00000001)],
+    [(torch.float32, 17.0, 19.0), (torch.float32, 104.0, 105.0), (torch.float64, 1.0, 1.00000001)],
 )
 def test_preserve_distinct_likelihoods_for_confident_or_precise_logits(dtype, first, second):
     class Decoder(torch.nn.Module):
@@ -146,11 +146,11 @@ def test_validate_known_input_vocabulary_before_forward(query, document, prompt)
 
 def test_right_padding_never_embeds_a_target_only_id():
     model = Bigram().eval()
-    model.table = torch.eye(3)
+    model.table = torch.zeros(3, 10)
     score = likelihood_scorer(model, Digits(), prompt="0", max_length=5, batch_size=2)
 
-    with pytest.raises(ValueError, match="vocabulary"):
-        score("9", ["00", "1"])
+    values = score("9", ["00", "1"])["score"]
+    torch.testing.assert_close(values, -torch.full_like(values, 10).log())
 
 
 def test_report_unknown_input_vocabulary_errors_with_their_original_cause():

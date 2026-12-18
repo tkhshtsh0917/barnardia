@@ -76,7 +76,9 @@ def _target_log_probs(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tenso
     target = shifted.gather(-1, labels.unsqueeze(-1)).squeeze(-1)
     shifted.scatter_(-1, labels.unsqueeze(-1), -torch.inf)
     others = shifted.logsumexp(dim=-1)
-    return -torch.logaddexp(torch.zeros_like(target), others - target)
+    # Transfer one value per target, keeping the vocabulary on the model device.
+    log_odds = (others - target).cpu().double()
+    return -torch.logaddexp(torch.zeros_like(log_odds), log_odds)
 
 
 def _score_batch(model: Any, contexts: list[list[int]], target: list[int], device: str) -> torch.Tensor:
@@ -104,7 +106,7 @@ def _score_batch(model: Any, contexts: list[list[int]], target: list[int], devic
     indices = lengths[:, None] - len(target) + torch.arange(len(target), device=device)
     selected = logits[torch.arange(len(rows), device=device)[:, None], indices]
     labels = torch.tensor(target, device=device).expand(len(rows), -1)
-    return _target_log_probs(selected, labels).cpu().double().sum(dim=1)
+    return _target_log_probs(selected, labels).sum(dim=1)
 
 
 def likelihood_scorer(
