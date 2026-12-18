@@ -1,0 +1,70 @@
+"""Check token alignment independently of any downloaded weights."""
+
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from barnardia.rerank.likelihood import likelihood_scorer, query_tokens
+
+
+class Bigram(torch.nn.Module):
+    def forward(self, input_ids, attention_mask, use_cache):
+        assert not use_cache
+        assert attention_mask.sum(1).min() >= 2
+        return SimpleNamespace(logits=self.table[input_ids])
+
+
+class Digits:
+    def encode(self, text, *, add_special_tokens):
+        assert not add_special_tokens
+        return list(map(int, text))
+
+
+def test_continuation_boundaries():
+    result = query_tokens(lambda s: list(map(ord, s)), "質問", ["本文末", "短"], "→", 5)
+    assert result.target == list(map(ord, "質問"))
+    assert result.contexts == [list(map(ord, text)) for text in ["本文→", "短→"]]
+
+
+@pytest.mark.parametrize(
+    ("query", "texts", "prompt", "size"),
+    [("1", ["2"], "3", 2), (" ", ["2"], "3", 5), ("1", [], "3", 4), ("1", ["2"], "", 5)],
+)
+def test_reject_invalid_fields(query, texts, prompt, size):
+    with pytest.raises(ValueError, match="expected"):
+        query_tokens(lambda s: list(map(ord, s)), query, texts, prompt, size)
+
+
+@pytest.mark.parametrize("query", ["1", "12"])
+def test_exact_log_probabilities_with_ragged_contexts(query):
+    model = Bigram().eval()
+    model.table = torch.tensor([[0.0, 1.0, -2.0], [2.0, 0.0, 1.0], [1.0, 0.0, 0.0]])
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=6, batch_size=2)
+    logp = model.table.log_softmax(1)
+    expected = logp[0, 1] + (logp[1, 2] if len(query) == 2 else 0)
+
+    values = score(query, ["22", "1", "22"])["score"]
+    torch.testing.assert_close(values, expected.double().expand(3))
+
+    model.table[0, 1] = torch.nan
+    with pytest.raises(ValueError, match="nonfinite"):
+        score(query, ["1"])
+
+
+def test_context_changes_the_score():
+    class Trigram(Bigram):
+        def forward(self, input_ids, **kwargs):
+            return SimpleNamespace(logits=self.table[input_ids.roll(1, 1)])
+
+    model = Trigram().eval()
+    model.table = torch.eye(3)
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=5, batch_size=2)
+    values = score("1", ["1", "02", "1"])["score"]
+    assert values[0] == values[2] > values[1]
+
+    with pytest.raises(ValueError, match="batch size"):
+        likelihood_scorer(model, Digits(), prompt="0", max_length=5, batch_size=True)
+    model.train()
+    with pytest.raises(ValueError, match="evaluation"):
+        score("1", ["2"])

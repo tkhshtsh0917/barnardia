@@ -1007,3 +1007,33 @@ columns separately over the current candidates using population standard deviati
 at 1e-8. The weight in (0, 1) controls the auxiliary share. A singleton scores zero.
 These relative scores are not calibrated stopping probabilities. Tune on separate development
 questions and check for near ties when switching devices. No teacher or fitted weights ship.
+
+### Score an observed query with a causal decoder
+
+[Transformer query likelihood](https://arxiv.org/abs/2612.25077) measures how likely
+the query is to follow a document and a fixed prompt. For a local, text-only causal
+decoder with a context of at least 512 tokens, use the training extra and run:
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from barnardia.rerank.likelihood import likelihood_scorer
+
+path = "./decoder"
+score = likelihood_scorer(
+    AutoModelForCausalLM.from_pretrained(path).eval(),
+    AutoTokenizer.from_pretrained(path),
+    prompt="\nI searched for the following question:\n",
+    max_length=512,
+)
+values = score("When does registration open?", ["Registration opens in May.", "See our map."])
+print(values["score"])
+```
+
+The scorer encodes the document, prompt and query separately without adding special
+tokens. It truncates the end of the document to leave room for the full prompt and
+query. An input that cannot fit even one document token raises an error. Only query
+tokens contribute to the sum of log probabilities. Larger scores rank higher within
+a query. A high score does not establish that the passage answers the question.
+
+Move the model to the selected device before setting `device`. The default batch
+size is one because a decoder can return full vocabulary logits at every position.
