@@ -1087,7 +1087,7 @@ the frozen encoder's classifier inputs.
 from barnardia.train.panel_teachers import distill_panel_teachers
 
 head = distill_panel_teachers(
-    features,            # [queries, candidates, hidden]
+    features,  # [queries, candidates, hidden]
     answer_probabilities,  # [queries, candidates]
     query_log_likelihoods,  # [queries, candidates]
     ranking_weight=0.5,
