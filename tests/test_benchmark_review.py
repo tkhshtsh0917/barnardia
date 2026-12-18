@@ -10,14 +10,14 @@ def artifact(*indices):
     return Artifact([Ranking([] if i is None else [i], 0, True, None) for i in indices], {}, {})
 
 
-def changes(seed=17):
+def changes(records=None):
     panel = [dict(id=i, query="q", candidates=[dict(text=s) for s in ("x", "x", "y")]) for i in range(3)]
-    return pairs(panel, artifact(0, 0, 0), artifact(0, 1, 2), seed)
+    return pairs(panel, artifact(0, 0, 0), artifact(0, 1, 2), records=records)
 
 
 @pytest.mark.parametrize("seed", [1, 2])
 def test_count_all_questions(seed):
-    (pair,) = changes(seed)
+    (pair,) = changes()
     record = dict(key=pair.key, labels=["Y" if s == "x" else "P" for s in pair.texts])
     result = review_delta([pair], [record], 3, 100, seed)
     assert result["delta"] == -1 / 3
@@ -45,4 +45,22 @@ def test_require_one_label_pair(error):
 
 def test_missing_first():
     with pytest.raises(ValueError, match="first result"):
-        pairs([{}], artifact(None), artifact(0), 1)
+        pairs([{}], artifact(None), artifact(0))
+
+
+def test_review_order_is_independent_of_bootstrap_seed(monkeypatch):
+    from barnardia.bench import review
+
+    # Exercise both orders deterministically without relying on a lucky shuffle.
+    for side in (0, 1):
+        monkeypatch.setattr(review.SystemRandom, "getrandbits", lambda self, n, value=side: value)
+        (pair,) = changes()
+        assert pair.swapped == bool(side)
+        row = dict(key=pair.key, labels=["N", "Y"])
+        monkeypatch.setattr(review.SystemRandom, "getrandbits", lambda self, n, value=side: 1 - value)
+        assert changes([row]) == [pair]
+        reverse = changes()[0]
+        with pytest.raises(ValueError, match="one displayed order"):
+            changes([row, dict(row, key=reverse.key)])
+        with pytest.raises(ValueError, match="one displayed order"):
+            changes([])

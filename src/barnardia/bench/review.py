@@ -3,7 +3,7 @@
 import hashlib
 import json
 from dataclasses import dataclass
-from random import Random
+from random import Random, SystemRandom
 
 from .artifacts import Artifact
 
@@ -17,9 +17,17 @@ class Pair:
     swapped: bool
 
 
-def pairs(panel: list[dict], baseline: Artifact, candidate: Artifact, seed: int) -> list[Pair]:
+def _key(identifier: object, query: str, texts: list[str]) -> str:
+    payload = json.dumps([identifier, query, texts], ensure_ascii=False).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def pairs(
+    panel: list[dict], baseline: Artifact, candidate: Artifact, *, records: list[dict] | None = None
+) -> list[Pair]:
     """Keep the private side mapping separate from the review manifest."""
-    rng = Random(seed)
+    rng = SystemRandom()
+    keys = None if records is None else _labels(records).keys()
     result = []
     for i, (row, a, b) in enumerate(zip(panel, baseline.rankings, candidate.rankings, strict=True)):
         if not a.positions or not b.positions:
@@ -32,14 +40,21 @@ def pairs(panel: list[dict], baseline: Artifact, candidate: Artifact, seed: int)
         if texts[0] == texts[1]:
             continue
 
-        swapped = bool(rng.getrandbits(1))
+        if keys is None:
+            swapped = bool(rng.getrandbits(1))
+        else:
+            # The key commits to the displayed order, including for earlier manifests.
+            forward = _key(row["id"], query, texts) in keys
+            swapped = _key(row["id"], query, texts[::-1]) in keys
+            if forward == swapped:
+                raise ValueError("expected exactly one displayed order for each changed pair")
+
         if swapped:
             texts.reverse()
-        payload = json.dumps([row["id"], query, texts], ensure_ascii=False).encode()
-        key = hashlib.sha256(payload).hexdigest()
-        result.append(Pair(i, key, query, texts, swapped))
+        result.append(Pair(i, _key(row["id"], query, texts), query, texts, swapped))
 
-    rng.shuffle(result)
+    if keys is None:
+        rng.shuffle(result)
     return result
 
 

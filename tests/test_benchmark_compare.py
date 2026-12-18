@@ -377,3 +377,26 @@ def test_blind_review(comparison, tmp_path, capsys):
     review = json.loads(capsys.readouterr().out)["review"]
     assert review["delta"] == 1
     assert review["unknown_bounds"] == [0, 1]
+
+
+def test_private_first_only_manifest(comparison, tmp_path, capsys):
+    import os
+
+    panel, before, after = comparison
+    before["rows"][0]["result"]["ids"] = [1]
+    after["rows"][0]["scores"]["score"] = [1, 2, 3, 0]
+    path = tmp_path / "pairs.json"
+    mask = os.umask(0o022)
+    try:
+        run(tmp_path, panel, before, after, "--cutoff", "1", "--review-only", "--output", str(path))
+    finally:
+        os.umask(mask)
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    (pair,) = json.loads(path.read_bytes())
+    labels = tmp_path / "labels.json"
+    labels.write_text(
+        json.dumps([dict(key=pair["key"], labels=["Y" if s == "c" else "N" for s in pair["texts"]])])
+    )
+    run(tmp_path, panel, before, after, "--cutoff", "1", "--seed", "8", "--review-labels", str(labels))
+    assert json.loads(capsys.readouterr().out)["review"]["wins"] == 1

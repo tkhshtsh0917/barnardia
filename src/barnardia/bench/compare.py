@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> None:
             payload.encode("utf-8")
             print(payload)
         else:
-            _publish(args.output, payload, warn=warnings.append)
+            _publish(args.output, payload, private=args.review_only, warn=warnings.append)
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
         parser.error(str(error), prefix="".join(warnings))
 
@@ -99,7 +99,9 @@ def _write_stderr(message: str) -> None:
             os.write(fd, message.encode(encoding, errors="backslashreplace"))
 
 
-def _publish(output: Path, payload: str, *, warn: Callable[[str], None] = _write_stderr) -> None:
+def _publish(
+    output: Path, payload: str, *, private: bool = False, warn: Callable[[str], None] = _write_stderr
+) -> None:
     """Publish a complete UTF-8 report without replacing a concurrent writer's file."""
     data = (payload + "\n").encode("utf-8")
     # Resolve symlinks before tempfile normalizes parent traversals.
@@ -108,7 +110,11 @@ def _publish(output: Path, payload: str, *, warn: Callable[[str], None] = _write
     directory = Path(mkdtemp(dir=parent))
     staged = directory / "comparison.json"
     try:
-        staged.write_bytes(data)
+        if private:
+            with open(staged, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+                stream.write(data)
+        else:
+            staged.write_bytes(data)
         output.hardlink_to(staged)
     finally:
         # Recursive cleanup may chmod the inode shared with the published report.
@@ -129,15 +135,16 @@ def render(args: argparse.Namespace) -> str:
     )
     labels = getattr(args, "review_labels", None)
     if getattr(args, "review_only", False) or labels is not None:
-        changes = pairs(panel, baseline, candidate, args.seed)
         if labels is None:
-            return json.dumps(manifest(changes), ensure_ascii=False)
+            return json.dumps(manifest(pairs(panel, baseline, candidate)), ensure_ascii=False)
+        records = json.loads(labels.read_bytes())
+        if not isinstance(records, list):
+            raise ValueError("expected a list of review labels")
+        changes = pairs(panel, baseline, candidate, records=records)
 
     report = compare(panel, baseline, candidate, args.cutoff, args.samples, args.seed)
     if labels is not None:
-        report["review"] = review_delta(
-            changes, json.loads(labels.read_bytes()), len(panel), args.samples, args.seed
-        )
+        report["review"] = review_delta(changes, records, len(panel), args.samples, args.seed)
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
     if getattr(args, "headroom", False):

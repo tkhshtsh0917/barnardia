@@ -427,15 +427,18 @@ explicit ordinal positions. No tolerance is applied to different texts.
 
 ### Review changed first results
 
-Use the same frozen panel, reports, method flags and seed for both calls.
+Use the same frozen panel, reports and method flags for both calls. Each export
+randomizes sides and rows independently of the bootstrap seed. Keep the original
+keys and label order. Do not mix exports. The keys let the scorer recover the
+displayed order without sending a private mapping to the reviewer.
 
 ```sh
-barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --review-only --output pairs.json
-barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --review-labels labels.json
+barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --cutoff 1 --review-only --output pairs.json
+barnardia bench --kind compare panel.jsonl --baseline a.json --candidate b.json --cutoff 1 --review-labels labels.json
 ```
 
 Only give reviewers the first output. It contains the query and two panel texts in shuffled order,
-without method names, gains or document IDs. Treat this file as sensitive. Panel text must match
+without method names, gains or document IDs. Treat this file as sensitive. On POSIX, `--output` creates the manifest with owner-only permissions. Protect redirected stdout yourself. Panel text must match
 what you want to judge. The tool cannot recover truncated inputs from scores. Both reports must
 return a first document for every query. Identical first texts count as zero change even across IDs.
 
