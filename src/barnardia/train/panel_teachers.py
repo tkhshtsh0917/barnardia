@@ -30,15 +30,13 @@ def panel_targets(
 
 
 def _relative_preferences(scores: torch.Tensor) -> torch.Tensor:
-    # A rounded mean can give a constant decimal row a nonzero deviation.
-    constant = scores.amin(dim=1, keepdim=True) == scores.amax(dim=1, keepdim=True)
-    scores = scores.masked_fill(constant, 0)
+    # Center before rescaling so adjacent floats retain their differences.
+    # Halving each endpoint first avoids overflow at the limits of float64.
+    low, high = torch.aminmax(scores, dim=1, keepdim=True)
+    shifted = (scores - (low / 2 + high / 2)).masked_fill(low == high, 0)
+    scale = shifted.abs().amax(dim=1, keepdim=True)
+    scores = shifted / scale.masked_fill(scale == 0, 1)
 
-    scale = scores.abs().amax(dim=1, keepdim=True)
-    scores = scores / scale.masked_fill(scale == 0, 1)
-
-    # Remove the common offset before averaging nearly identical logits.
-    scores = scores - scores[:, :1]
     centered = scores - scores.mean(dim=1, keepdim=True)
     spread = scores.std(dim=1, correction=0, keepdim=True)
     return (centered / spread.masked_fill(spread == 0, 1)).sigmoid()

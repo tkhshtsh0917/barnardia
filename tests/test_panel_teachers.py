@@ -76,3 +76,19 @@ def test_close_but_distinct_logits_keep_their_relative_preference():
     scores = torch.tensor([[1.0, 1.0000000000000002]], dtype=torch.double)
     targets = panel_targets(torch.ones_like(scores), scores, ranking_weight=1)
     torch.testing.assert_close(targets, torch.tensor([[-1.0, 1.0]], dtype=torch.double).sigmoid())
+
+
+def test_small_relative_differences_survive_a_large_shared_offset():
+    steps = torch.arange(4, dtype=torch.double)[None]
+    logits = 1.5 + steps * 2**-52
+    expected = ((steps - steps.mean()) / steps.std(correction=0)).sigmoid()
+
+    actual = panel_targets(torch.zeros_like(logits), logits, ranking_weight=1)
+    torch.testing.assert_close(actual, expected)
+
+
+def test_extreme_opposite_scores_do_not_overflow():
+    max_value = torch.finfo(torch.double).max
+    logits = torch.tensor([[-max_value, max_value]], dtype=torch.double)
+    actual = panel_targets(torch.zeros_like(logits), logits, ranking_weight=1)
+    torch.testing.assert_close(actual, torch.tensor([[-1.0, 1.0]], dtype=torch.double).sigmoid())
