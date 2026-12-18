@@ -89,3 +89,21 @@ def test_forward_likelihood_scores_to_feedback():
 
     weights = rm3_query(["1"], [["2"], ["1"]], values["score"].tolist())
     assert weights == pytest.approx({"1": 0.8, "2": 0.2})
+
+
+@pytest.mark.parametrize("field", ["query", "prompt", "document"])
+@pytest.mark.parametrize("invalid", [[-100], [False], [1.5], None])
+def test_reject_invalid_token_ids_before_scoring(field, invalid):
+    def encode(text):
+        return invalid if text == field else [0]
+
+    with pytest.raises(ValueError, match="token"):
+        query_tokens(encode, "query", ["document"], "prompt", 8)
+
+
+def test_reject_target_outside_output_vocabulary():
+    model = Bigram().eval()
+    model.table = torch.eye(3)
+    score = likelihood_scorer(model, Digits(), prompt="0", max_length=4)
+    with pytest.raises(ValueError, match="vocabulary"):
+        score("9", ["1"])

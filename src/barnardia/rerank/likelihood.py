@@ -30,13 +30,20 @@ def query_tokens(
     if type(max_length) is not int or max_length < 2 or not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("expected a prompt and a positive context budget")
 
-    target = encode(query)
-    instruction = encode(prompt)
+    def tokens(text: str) -> list[int]:
+        ids = encode(text)
+        # Negative labels such as -100 would silently skip query tokens in cross entropy.
+        if not isinstance(ids, list) or any(type(i) is not int or not 0 <= i < 2**63 for i in ids):
+            raise ValueError("expected a list of nonnegative token IDs")
+        return ids
+
+    target = tokens(query)
+    instruction = tokens(prompt)
     budget = max_length - len(target) - len(instruction)
     if not target or not instruction or budget < 1:
         raise ValueError("expected query and prompt tokens with space for a document")
 
-    documents = [encode(text)[:budget] for text in texts]
+    documents = [tokens(text)[:budget] for text in texts]
     if not all(documents):
         raise ValueError("expected at least one token per document")
 
@@ -56,6 +63,9 @@ def _score_batch(model: Any, contexts: list[list[int]], target: list[int], devic
     logits = model(input_ids=ids, attention_mask=mask.long(), use_cache=False).logits
     if logits.ndim != 3 or logits.shape[:2] != ids.shape:
         raise ValueError("expected causal logits for every input token")
+
+    if max(target) >= logits.shape[-1]:
+        raise ValueError("query token outside the decoder vocabulary")
 
     # Gather only the positions predicting the target, starting at the
     # last prompt token. Never include document or padding likelihood.
