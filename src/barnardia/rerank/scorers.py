@@ -130,10 +130,6 @@ def _standardize(scores: torch.Tensor) -> torch.Tensor:
     if values.ndim != 1 or not values.isfinite().all():
         raise ValueError("expected a finite score vector")
 
-    if len(values) == 2:
-        # Two population z-scores are exactly opposite, even across different scales.
-        return (values - values.flip(0)).sign()
-
     scale = values.abs().max()
     if scale == 0:
         return values

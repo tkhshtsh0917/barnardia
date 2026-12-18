@@ -1,12 +1,13 @@
 """Spend a second scoring pass only on close decisions."""
 
 from collections.abc import Mapping
+from functools import cmp_to_key
 from math import isfinite
 
 import torch
 
 from .cross_encoder import tie_identical_texts
-from .scorers import Scorer, Scores, _standardize, _validate_panel
+from .scorers import Scorer, Scores, _validate_panel
 
 
 def _values(scorer: Scorer, query: str, texts: list[str]) -> torch.Tensor:
@@ -21,6 +22,33 @@ def _values(scorer: Scorer, query: str, texts: list[str]) -> torch.Tensor:
         raise ValueError("expected one finite floating score per candidate")
 
     return tie_identical_texts(texts, values.detach().cpu().double())
+
+
+def _integer_scores(scores: torch.Tensor) -> tuple[list[int], int]:
+    """Rescale binary floats to integers without changing their z-scores."""
+    ratios = [value.as_integer_ratio() for value in scores.tolist()]
+    # All denominators are powers of two.
+    scale = max(denominator for _, denominator in ratios)
+    values = [n * (scale // d) for n, d in ratios]
+    variance = len(values) * sum(x * x for x in values) - sum(values) ** 2
+    # Constant rows have zero pairwise differences with any positive divisor.
+    return values, variance or 1
+
+
+def _blended_order(primary: torch.Tensor, secondary: torch.Tensor, weight: float) -> list[int]:
+    """Compare weighted z-scores exactly, keeping primary order on ties."""
+    first, first_variance = _integer_scores(primary)
+    second, second_variance = _integer_scores(secondary)
+    numerator, denominator = weight.as_integer_ratio()
+
+    def compare(i: int, j: int) -> int:
+        # Subtracting two scores cancels the mean. If the two differences
+        # oppose each other, compare their squared magnitudes without sqrt.
+        a = (denominator - numerator) * (first[j] - first[i])
+        b = numerator * (second[j] - second[i])
+        return a * abs(a) * second_variance + b * abs(b) * first_variance
+
+    return sorted(range(len(first)), key=cmp_to_key(compare))
 
 
 def refine_scorer(primary: Scorer, secondary: Scorer, *, width: int, max_gap: float, weight: float) -> Scorer:
@@ -47,8 +75,7 @@ def refine_scorer(primary: Scorer, secondary: Scorer, *, width: int, max_gap: fl
         if len(order) >= 2 and prior[order[0]] - prior[order[1]] <= max_gap:
             prefix = order[:width]
             extra = _values(secondary, query, [texts[i] for i in prefix])
-            blend = (1 - weight) * _standardize(prior[prefix]) + weight * _standardize(extra)
-            top = prefix[blend.argsort(descending=True, stable=True)]
+            top = prefix[_blended_order(prior[prefix], extra, weight)]
             order = torch.cat((top, order[width:]))
 
         ranks = torch.empty_like(prior)

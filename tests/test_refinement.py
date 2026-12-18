@@ -89,3 +89,30 @@ def test_reject_non_mapping_scorer_results(output):
     run = refine_scorer(lambda q, ds: output, primary, width=2, max_gap=1, weight=0.5)
     with pytest.raises(ValueError, match="expected"):
         run("q", ["a", "b"])
+
+
+@pytest.mark.parametrize(
+    ("additional", "weight", "expected"),
+    [
+        ([-12.0, -11.0, -10.0], 0.5, [3, 2, 1]),
+        ([-12.0, -11.0, -10.0], 0.5000000000000001, [1, 2, 3]),
+        ([-12.0, -10.0, -11.0], 0.5, [2, 3, 1]),
+        ([0.1, 0.1, 0.1], 1, [3, 2, 1]),
+        ([0.1, 0.1, 0.1], 0.5, [3, 2, 1]),
+    ],
+)
+def test_rank_a_full_prefix_without_rounding_away_ties_or_differences(additional, weight, expected):
+    def second(query, texts):
+        return {"score": torch.tensor(additional, dtype=torch.double)}
+
+    run = refine_scorer(primary, second, width=3, max_gap=1, weight=weight)
+    assert run("q", ["2", "1", "0"])["score"].tolist() == expected
+
+
+def test_break_partial_ties_by_primary_rank_not_input_position():
+    def second(query, texts):
+        assert texts == ["3", "2", "1", "0"]
+        return {"score": torch.tensor([-12.0, -11.0, -14.0, -13.0])}
+
+    run = refine_scorer(primary, second, width=4, max_gap=1, weight=0.5)
+    assert run("q", ["0", "1", "2", "3"])["score"].tolist() == [1, 2, 3, 4]
