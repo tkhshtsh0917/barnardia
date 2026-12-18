@@ -42,3 +42,37 @@ def test_reject_wrong_candidate_axis():
 def test_invalid_teachers(p, s, w):
     with pytest.raises(ValueError, match="expected"):
         panel_targets(torch.tensor(p), torch.tensor(s), ranking_weight=w)
+
+
+@pytest.mark.parametrize("width", [3, 6])
+@pytest.mark.parametrize("weight", [0.5, 1.0])
+def test_decimal_constants_stay_neutral_beside_informative_panels(width, weight):
+    logits = torch.tensor([[-0.1] * width, [0.1] * width, list(range(width))], dtype=torch.double)
+    probabilities = torch.full_like(logits, 0.25)
+
+    targets = panel_targets(probabilities, logits, ranking_weight=weight)
+
+    neutral = torch.full_like(targets[:2], 0.25 + weight * 0.25)
+    assert torch.equal(targets[:2], neutral)
+    assert torch.all(targets[2].diff() > 0)
+
+
+@pytest.mark.parametrize("field", ["probabilities", "logits", "features"])
+def test_reject_non_tensor_inputs(field):
+    inputs = dict(probabilities=torch.ones(1, 2), logits=torch.ones(1, 2), features=torch.ones(1, 2, 1))
+    inputs[field] = inputs[field].tolist()
+    with pytest.raises(ValueError, match="expected"):
+        distill_panel_teachers(**inputs, ranking_weight=0.5)
+
+
+@pytest.mark.parametrize("width", [3, 6])
+def test_single_constant_row_has_no_ranking_signal(width):
+    scores = torch.full((1, width), -0.1, dtype=torch.double)
+    targets = panel_targets(-scores, scores, ranking_weight=1)
+    assert torch.equal(targets, torch.full_like(scores, 0.5))
+
+
+def test_close_but_distinct_logits_keep_their_relative_preference():
+    scores = torch.tensor([[1.0, 1.0000000000000002]], dtype=torch.double)
+    targets = panel_targets(torch.ones_like(scores), scores, ranking_weight=1)
+    torch.testing.assert_close(targets, torch.tensor([[-1.0, 1.0]], dtype=torch.double).sigmoid())
