@@ -60,3 +60,8 @@ def test_reject_non_sequence_containers(query, docs, weights):
 def test_cutoff_preserves_a_real_weight_difference():
     result = rm3_query(["q"], [["a"], ["b"]], [-1e-15, 0], max_terms=1)
     assert result == {"q": 0.6, "b": 0.4}
+
+
+def test_keep_a_preference_smaller_than_one_ulp_at_unit_weight():
+    result = rm3_query(["q"], [["a"], ["b"]], [-1e-17, 0], max_terms=1)
+    assert result == {"q": 0.6, "b": 0.4}

@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Sequence
 from fractions import Fraction
-from math import exp, isfinite, lcm
+from math import exp, expm1, isfinite, lcm
 
 
 def _sequence(value: object) -> bool:
@@ -17,6 +17,14 @@ def _terms(tokens: Sequence[str]) -> Counter[str]:
     return Counter(tokens)
 
 
+def _document_weight(delta: float) -> Fraction:
+    # Near zero exp(delta) can round to one. Far below zero expm1(delta)
+    # can round to minus one, discarding a small but nonzero weight.
+    if -0.5 < delta < 0:
+        return 1 + Fraction(expm1(delta))
+    return Fraction(exp(delta))
+
+
 def _feedback_masses(documents: Sequence[Sequence[str]], log_weights: Sequence[float]) -> Counter[str]:
     offset = max(log_weights)
     counts = [_terms(document) for document in documents]
@@ -24,7 +32,7 @@ def _feedback_masses(documents: Sequence[Sequence[str]], log_weights: Sequence[f
     # Use a shared unit for the computed weights. Integer sums keep ties
     # exact even when one term contributes 3/10 and another 1/10 + 2/10.
     scales = [
-        Fraction(exp(weight - offset)) / len(document)
+        _document_weight(weight - offset) / len(document)
         for document, weight in zip(documents, log_weights, strict=True)
     ]
     denominator = lcm(*(scale.denominator for scale in scales))

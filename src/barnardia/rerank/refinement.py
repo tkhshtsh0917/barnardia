@@ -72,7 +72,7 @@ def refine_scorer(primary: Scorer, secondary: Scorer, *, width: int, max_gap: fl
 
         prior = _values(primary, query, texts)
         order = prior.argsort(descending=True, stable=True)
-        if len(order) >= 2 and prior[order[0]] - prior[order[1]] <= max_gap:
+        if len(order) >= 2 and (prior[order[0]] - prior[order[1]]).item() <= max_gap:
             prefix = order[:width]
             extra = _values(secondary, query, [texts[i] for i in prefix])
             top = prefix[_blended_order(prior[prefix], extra, weight)]

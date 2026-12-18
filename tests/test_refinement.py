@@ -116,3 +116,8 @@ def test_break_partial_ties_by_primary_rank_not_input_position():
 
     run = refine_scorer(primary, second, width=4, max_gap=1, weight=0.5)
     assert run("q", ["0", "1", "2", "3"])["score"].tolist() == [1, 2, 3, 4]
+
+
+def test_gap_threshold_can_exceed_int64():
+    run = refine_scorer(primary, primary, width=2, max_gap=2**65, weight=0.5)
+    assert run("q", ["1", "3"])["score"].tolist() == [1, 2]
