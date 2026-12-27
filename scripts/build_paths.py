@@ -5,7 +5,7 @@ import re
 HOME_PATH = rb"/(?:Users|home)/[^/\x00\r\n]+/"
 LOCAL_BUILD = (
     rb"/(?:private/)?var/folders/[^/\x00\s]+/[^/\x00\s]+/|"
-    rb"/(?:private/)?tmp/[^\x00\r\n]{1,1024}/(?:source|crates|bindings|registry)/|"
+    rb"/(?:private/)?tmp/[^/\x00\r\n]+/|"
     rb"/(?:root|usr/local)/\.?(?:cargo|rustup)/"
 )
 

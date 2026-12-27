@@ -138,6 +138,9 @@ def test_nested_build_roots_are_rejected_by_builder_and_archive_audit():
     for root in (
         b"/private/var/folders/xy/random/T/build",
         b"/tmp/pip-wheel-abc/barnardia_xyz/crates/core",
+        b"/tmp/pip-build-env-abc/overlay/lib/python3.12/site-packages",
+        b"/tmp/pip-req-build-xyz/.rustup/toolchains/stable/lib",
+        b"/tmp/pip-wheel-xyz/barnardia_x/target/release/build/x/out",
         b"/root/.rustup/toolchains/stable",
     ):
         contents = b"native\x00" + root + b"/file.rs"
