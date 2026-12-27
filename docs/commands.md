@@ -317,6 +317,33 @@ These are bounds on opportunities, not predicted model gains. A gain of
 Missing positions never supply a hypothetical alternative. Inspect the
 existing completion flags separately.
 
+#### Choose the next judgment
+
+For each method, read the row's `status` and `next_judgment_rank` under
+`headroom`. The rank is one-based in that method's returned order. The
+summary's `unresolved` count is the gap between the upper and lower bounds.
+
+| Observed gains | Status | Next rank |
+|---|---|---|
+| empty | `empty` | null |
+| 1, null | `first_positive` | null |
+| null, 0 | `no_alternative` | null |
+| 0, null, 1 | `can_promote` | null |
+| null, 1 | `unresolved` | 1 |
+| 0, null, null | `unresolved` | 2 |
+
+For example, start with three unjudged results and inspect the first.
+If it is positive, stop. Otherwise, inspect the second and continue only
+if it is negative. A single result has no alternative even when unjudged.
+A null next rank settles only whether promotion could improve the first
+result within the cutoff. It does not imply complete judgments for nDCG.
+
+Record the decision against the document ID. If the reviewer cannot decide,
+keep the gain null and flag the case for adjudication. A changed panel has a
+new fingerprint, so regenerate matching reports before comparing it again.
+Use separate judgments for source identity, evidence sufficiency and answer
+quality. Rankings alone cannot identify extraction or generation failures.
+
 ### Train and produce reports
 
 ```sh

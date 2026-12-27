@@ -41,3 +41,35 @@ def test_bounds_and_aggregates_for_incomplete_results():
     assert summary["below_cutoff"] == sum(len(row) < 3 for row in cases)
     assert report["headroom"]["candidate"]["empty"] == len(cases)
     assert report["headroom"]["candidate"]["can_improve_upper"] == 0
+
+
+def test_next_judgment_resolves_exactly_the_ambiguous_windows():
+    cases = [row for n in range(6) for row in product([0, 1, None], repeat=n)]
+    panel = [{"candidates": [{"gain": g} for g in row]} for row in cases]
+    ranked = Artifact([Ranking(list(reversed(range(len(row)))), 0, False, None) for row in cases], {}, {})
+    report = {"cutoff": 4, "rows": [{} for _ in cases]}
+
+    add_headroom(report, panel, ranked, ranked)
+
+    for row, gains in zip(report["rows"], cases, strict=True):
+        window = gains[::-1][:4]
+        detail = row["headroom"]["candidate"]
+        rank = detail["next_judgment_rank"]
+        resolved = len(set(opportunities(window))) == 1
+
+        if resolved:
+            assert rank is None
+            if not window:
+                assert detail["status"] == "empty"
+            elif window[0] == 1:
+                assert detail["status"] == "first_positive"
+            elif all(opportunities(window)):
+                assert detail["status"] == "can_promote"
+            else:
+                assert detail["status"] == "no_alternative"
+        else:
+            assert detail["status"] == "unresolved"
+            assert rank == window.index(None) + 1
+
+    summary = report["headroom"]["candidate"]
+    assert summary["unresolved"] == summary["can_improve_upper"] - summary["can_improve_lower"]

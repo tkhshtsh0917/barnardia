@@ -400,3 +400,18 @@ def test_private_first_only_manifest(comparison, tmp_path, capsys):
     )
     run(tmp_path, panel, before, after, "--cutoff", "1", "--seed", "8", "--review-labels", str(labels))
     assert json.loads(capsys.readouterr().out)["review"]["wins"] == 1
+
+
+def test_judgment_rank_tracks_the_returned_order(comparison, tmp_path, capsys):
+    panel, baseline, candidate = comparison
+    query = json.loads(panel.read_text())
+    query["candidates"][1]["gain"] = None
+    panel.write_text(json.dumps(query) + "\n", encoding="utf-8")
+    baseline["panel_sha256"] = candidate["panel_sha256"] = hashlib.sha256(panel.read_bytes()).hexdigest()
+
+    run(tmp_path, panel, baseline, candidate, "--headroom")
+    detail = json.loads(capsys.readouterr().out)["rows"][0]["headroom"]
+
+    assert detail["baseline"]["next_judgment_rank"] == 2
+    assert detail["candidate"]["status"] == "unresolved"
+    assert detail["candidate"]["next_judgment_rank"] == 1
