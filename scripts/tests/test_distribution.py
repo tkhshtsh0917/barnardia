@@ -130,3 +130,18 @@ def test_failed_strip_never_publishes_a_wheel(tmp_path, monkeypatch):
         build_runtime_wheel.build_wheel(tmp_path, "maturin", "python", output)
 
     assert list(output.iterdir()) == [source_archive]
+
+
+def test_nested_build_roots_are_rejected_by_builder_and_archive_audit():
+    from scripts.build_paths import has_build_path
+
+    for root in (
+        b"/private/var/folders/xy/random/T/build",
+        b"/tmp/pip-wheel-abc/barnardia_xyz/crates/core",
+        b"/root/.rustup/toolchains/stable",
+    ):
+        contents = b"native\x00" + root + b"/file.rs"
+        assert has_build_path(contents)
+        assert check_distribution.member_issues("module.so", contents) == ["local build path"]
+
+    assert not has_build_path(b"/tmp/example\x00/barnardia/crates/core/file.rs")
