@@ -146,3 +146,20 @@ def test_scope_by_typed_query_id_and_validate_entire_panel(inputs):
     panel[1]["gain_criterion"] = "sufficiency"
     with pytest.raises(ValueError, match="criterion"):
         supplement(path, panel, data["panel_sha256"])
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0), (0, 0)])
+def test_rejects_repeated_judgment_options(inputs, order, capfd):
+    args, path, data = inputs
+    empty = path.with_name("empty.json")
+    output = path.with_name("comparison.json")
+    path.write_text(json.dumps(data | {"judgments": [record()]}))
+    empty.write_text(json.dumps(data))
+    first, second = [(path, empty)[i] for i in order]
+
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--judgments", str(first), f"--judgments={second}", "--output", str(output)])
+
+    assert exc.value.code == 2
+    assert "--judgments" in capfd.readouterr().err
+    assert not output.exists()

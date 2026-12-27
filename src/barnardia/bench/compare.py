@@ -53,7 +53,10 @@ def main(argv: list[str] | None = None) -> None:
         "--truncation", action="store_true", help="Group first-result changes by input truncation"
     )
     parser.add_argument(
-        "--judgments", type=Path, help="Fill unjudged gains in a frozen panel (requires --headroom)"
+        "--judgments",
+        type=Path,
+        action="append",
+        help="Fill unjudged gains from one cumulative file (requires --headroom)",
     )
     review = parser.add_mutually_exclusive_group()
     review.add_argument(
@@ -66,6 +69,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--output", type=Path, help="New JSON file. Defaults to stdout.")
     parser.add_argument("panel", type=Path)
     args = parser.parse_args(argv)
+
+    if args.judgments is not None:
+        if len(args.judgments) != 1:
+            parser.error("supply --judgments only once with all cumulative judgments")
+        args.judgments = args.judgments[0]
 
     if args.cutoff < 1 or args.samples < 100:
         parser.error("use a positive cutoff and at least 100 bootstrap samples")
@@ -137,14 +145,17 @@ def render(args: argparse.Namespace) -> str:
     candidate = read_artifact(
         args.candidate, panel, digest, args.cutoff, args.candidate_method, args.candidate_first
     )
+
+    headroom = getattr(args, "headroom", False)
+    review_only = getattr(args, "review_only", False)
+    labels = getattr(args, "review_labels", None)
     judgments = getattr(args, "judgments", None)
     if judgments is not None:
-        if not args.headroom or args.review_only or args.review_labels is not None:
+        if not headroom or review_only or labels is not None:
             raise ValueError("--judgments requires --headroom and cannot be combined with paired review")
         panel, provenance = supplement(judgments, panel, digest)
 
-    labels = getattr(args, "review_labels", None)
-    if getattr(args, "review_only", False) or labels is not None:
+    if review_only or labels is not None:
         if labels is None:
             return json.dumps(manifest(pairs(panel, baseline, candidate)), ensure_ascii=False)
         records = json.loads(labels.read_bytes())
@@ -157,7 +168,7 @@ def render(args: argparse.Namespace) -> str:
         report["review"] = review_delta(changes, records, len(panel), args.samples, args.seed)
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
-    if getattr(args, "headroom", False):
+    if headroom:
         add_headroom(report, panel, baseline, candidate, include_ids=judgments is not None)
     if judgments is not None:
         report["judgments"] = provenance

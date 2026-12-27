@@ -365,8 +365,9 @@ barnardia bench --kind compare --baseline before.json --candidate after.json \
 Each side now includes `next_judgment_id` next to the suggested rank.
 For example, if query `"q"` has a newly judged positive document `42`, add
 `{"query_id":"q","document_id":42,"gain":1}` to the list and repeat the
-command. Include all previous additions each time. One entry applies to both
-rankings, even at different positions. Omit undecided cases.
+command. Pass `--judgments` once with all previous additions in the same
+file. Repeating the option is an error. One entry applies to both rankings,
+even at different positions. Omit undecided cases.
 
 - Use string or integer IDs and preserve their types. Each pair can fill one
   original null with integer 0 or 1. Duplicates and overwrites are errors.

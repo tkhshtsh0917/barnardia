@@ -264,3 +264,39 @@ main(sys.argv[1:])
     assert "error:" in message
     assert output.name in message
     assert output.read_bytes() == b"original"
+
+
+def test_legacy_namespace_can_add_judgments(tmp_path: Path, capsys) -> None:
+    argv = inputs(tmp_path, gain=None)
+    report = tmp_path / "report.json"
+    panel = tmp_path / "panel.jsonl"
+    path = tmp_path / "votes.json"
+    path.write_text(
+        json.dumps(
+            {
+                "panel_sha256": hashlib.sha256(panel.read_bytes()).hexdigest(),
+                "criterion": "gain",
+                "judgments": [{"query_id": "q", "document_id": "doc", "gain": 1}],
+            }
+        )
+    )
+    options = argparse.Namespace(
+        baseline=report,
+        candidate=report,
+        panel=panel,
+        baseline_method=None,
+        candidate_method=None,
+        baseline_first=None,
+        candidate_first=None,
+        cutoff=10,
+        samples=3000,
+        seed=42,
+        judgments=path,
+    )
+
+    with pytest.raises(ValueError, match="requires --headroom"):
+        render(options)
+
+    options.headroom = True
+    main([*argv, "--headroom", "--judgments", str(path)])
+    assert render(options) + "\n" == capsys.readouterr().out
