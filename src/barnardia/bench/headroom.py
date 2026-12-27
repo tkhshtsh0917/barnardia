@@ -53,7 +53,9 @@ def _summary(windows: list[dict], cutoff: int) -> dict:
     }
 
 
-def add_headroom(report: dict, panel: list[dict], baseline: Artifact, candidate: Artifact) -> None:
+def add_headroom(
+    report: dict, panel: list[dict], baseline: Artifact, candidate: Artifact, *, include_ids: bool = False
+) -> None:
     """Report separate bounds for each ranking using only its observed prefix."""
     cutoff = report["cutoff"]
     report["headroom"] = {}
@@ -61,6 +63,11 @@ def add_headroom(report: dict, panel: list[dict], baseline: Artifact, candidate:
         windows = []
         for row, query, ranking in zip(report["rows"], panel, artifact.rankings, strict=True):
             detail = _window(query["candidates"], ranking, cutoff)
+            if include_ids:
+                rank = detail["next_judgment_rank"]
+                detail["next_judgment_id"] = (
+                    query["candidates"][ranking.positions[rank - 1]]["id"] if rank is not None else None
+                )
             row.setdefault("headroom", {})[name] = detail
             windows.append(detail)
 

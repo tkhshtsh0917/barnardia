@@ -339,10 +339,46 @@ A null next rank settles only whether promotion could improve the first
 result within the cutoff. It does not imply complete judgments for nDCG.
 
 Record the decision against the document ID. If the reviewer cannot decide,
-keep the gain null and flag the case for adjudication. A changed panel has a
-new fingerprint, so regenerate matching reports before comparing it again.
-Use separate judgments for source identity, evidence sufficiency and answer
-quality. Rankings alone cannot identify extraction or generation failures.
+keep the gain null and flag the case for adjudication. Use separate judgments
+for source identity, evidence sufficiency and answer quality. Rankings alone
+cannot identify extraction or generation failures.
+
+#### Add judgments without rerunning the rankers
+
+Keep the panel and both reports unchanged. To identify the next document,
+start with an empty list in `judgments.json`. Copy the original panel's
+`panel_sha256` from the comparison report.
+
+```json
+{
+  "panel_sha256": "<original panel SHA-256>",
+  "criterion": "gain",
+  "judgments": []
+}
+```
+
+```sh
+barnardia bench --kind compare --baseline before.json --candidate after.json \
+  --headroom --judgments judgments.json panel.jsonl
+```
+
+Each side now includes `next_judgment_id` next to the suggested rank.
+For example, if query `"q"` has a newly judged positive document `42`, add
+`{"query_id":"q","document_id":42,"gain":1}` to the list and repeat the
+command. Include all previous additions each time. One entry applies to both
+rankings, even at different positions. Omit undecided cases.
+
+- Use string or integer IDs and preserve their types. Each pair can fill one
+  original null with integer 0 or 1. Duplicates and overwrites are errors.
+- The criterion must match every panel row's `gain_criterion` (default
+  `"gain"`). Keep the meaning of the original gains. For a different task,
+  create a separate panel and matching reports.
+- All gain-based comparisons use the supplemented labels. The report keeps
+  the original panel fingerprint and records the input file digest, applied
+  count and ordered gain matrix digest under `judgments`. Compare that last
+  digest together with the original panel hash.
+- Paired review uses separate labels and cannot be combined with this option.
+  Editing the panel itself still requires matching reports.
 
 ### Train and produce reports
 

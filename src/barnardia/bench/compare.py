@@ -16,6 +16,7 @@ from .artifacts import read_artifact
 from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
 from .headroom import add_headroom
+from .judgments import supplement
 from .review import manifest, pairs, review_delta
 from .truncation import add_truncation
 
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--truncation", action="store_true", help="Group first-result changes by input truncation"
+    )
+    parser.add_argument(
+        "--judgments", type=Path, help="Fill unjudged gains in a frozen panel (requires --headroom)"
     )
     review = parser.add_mutually_exclusive_group()
     review.add_argument(
@@ -133,6 +137,12 @@ def render(args: argparse.Namespace) -> str:
     candidate = read_artifact(
         args.candidate, panel, digest, args.cutoff, args.candidate_method, args.candidate_first
     )
+    judgments = getattr(args, "judgments", None)
+    if judgments is not None:
+        if not args.headroom or args.review_only or args.review_labels is not None:
+            raise ValueError("--judgments requires --headroom and cannot be combined with paired review")
+        panel, provenance = supplement(judgments, panel, digest)
+
     labels = getattr(args, "review_labels", None)
     if getattr(args, "review_only", False) or labels is not None:
         if labels is None:
@@ -148,7 +158,9 @@ def render(args: argparse.Namespace) -> str:
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
     if getattr(args, "headroom", False):
-        add_headroom(report, panel, baseline, candidate)
+        add_headroom(report, panel, baseline, candidate, include_ids=judgments is not None)
+    if judgments is not None:
+        report["judgments"] = provenance
     if getattr(args, "truncation", False):
         add_truncation(report, panel, baseline, candidate)
 

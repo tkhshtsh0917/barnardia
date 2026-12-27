@@ -1,0 +1,114 @@
+"""Additional judgments must never change ranked artifacts or replace known gains."""
+
+import json
+from hashlib import sha256
+
+import pytest
+
+from barnardia.bench.judgments import supplement
+from barnardia.cli import main
+
+
+@pytest.fixture
+def inputs(tmp_path):
+    panel = tmp_path / "panel.jsonl"
+    docs = [{"id": i, "gain": g} for i, g in [(1, 0), ("1", None), (3, None)]]
+    panel.write_text(json.dumps({"id": "q", "candidates": docs}) + "\n")
+    digest = sha256(panel.read_bytes()).hexdigest()
+    args = [
+        "bench",
+        "--kind",
+        "compare",
+        str(panel),
+        "--cutoff",
+        "3",
+        "--samples",
+        "100",
+        "--headroom",
+        "--diagnostics",
+    ]
+
+    for side, ids in [("baseline", [1, "1", 3]), ("candidate", ["1", 1, 3])]:
+        path = tmp_path / side
+        row = {"id": "q", "seconds": 1, "result": {"ids": ids, "complete": True}}
+        path.write_text(json.dumps({"panel_sha256": digest, "rows": [row]}))
+        args.extend(["--" + side, str(path)])
+
+    return args, tmp_path / "judgments.json", {"panel_sha256": digest, "criterion": "gain", "judgments": []}
+
+
+def record(doc="1", gain=1):
+    return {"query_id": "q", "document_id": doc, "gain": gain}
+
+
+def test_replay_in_both_rankings(inputs, capsys):
+    args, path, data = inputs
+    originals = {p: p.read_bytes() for p in path.parent.iterdir()}
+    main(args)
+    original = json.loads(capsys.readouterr().out)
+    assert "judgments" not in original
+    assert "next_judgment_id" not in original["rows"][0]["headroom"]["baseline"]
+
+    def replay():
+        path.write_text(json.dumps(data))
+        main([*args, "--judgments", str(path)])
+        return json.loads(capsys.readouterr().out)
+
+    first = replay()["rows"][0]["headroom"]
+    assert [first[s]["next_judgment_rank"] for s in ("baseline", "candidate")] == [2, 1]
+    assert first["baseline"]["next_judgment_id"] == first["candidate"]["next_judgment_id"] == "1"
+
+    data["judgments"] = [record()]
+    updated = replay()
+    row = updated["rows"][0]
+    assert row["baseline"]["mrr"] == 0.5
+    assert row["candidate"]["mrr"] == 1
+    assert row["headroom"]["baseline"]["status"] == "can_promote"
+    assert row["headroom"]["candidate"]["next_judgment_id"] is None
+    assert updated["judgments"]["sha256"] == sha256(path.read_bytes()).hexdigest()
+
+    data["judgments"] = [record(gain=0)]
+    assert replay()["rows"][0]["headroom"]["baseline"]["next_judgment_id"] == 3
+    data["judgments"].append(record(3))
+    a = replay()
+    data["judgments"].reverse()
+    b = replay()
+    assert a["judgments"]["gains_sha256"] == b["judgments"]["gains_sha256"]
+    assert a["rows"] == b["rows"]
+    assert originals == {p: p.read_bytes() for p in originals}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"panel_sha256": "wrong"},
+        {"criterion": "answer"},
+        {"judgments": {}},
+        {"judgments": [record(), record()]},
+        {"judgments": [record(1, 0)]},
+        {"judgments": [record(2)]},
+        {"judgments": [dict(record(), query_id="other")]},
+        *[{"judgments": [record(gain=v)]} for v in [None, False, 1.0, 2]],
+        {"judgments": [record(True)]},
+        {"judgments": [dict(record(), criterion="other")]},
+    ],
+)
+def test_rejects_invalid_supplements(inputs, change):
+    args, path, data = inputs
+    path.write_text(json.dumps(data | change))
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--judgments", str(path)])
+    assert exc.value.code == 2
+
+
+def test_duplicate_field_and_criterion(inputs):
+    _, path, data = inputs
+    panel = [{"id": "q", "gain_criterion": "support", "candidates": [{"id": "1", "gain": None}]}]
+    path.write_text('{"criterion":"gain",' + json.dumps(data)[1:])
+    with pytest.raises(ValueError, match="duplicate"):
+        supplement(path, panel, data["panel_sha256"])
+
+    path.write_text(json.dumps(data | {"criterion": "support", "judgments": [record()]}))
+    updated, _ = supplement(path, panel, data["panel_sha256"])
+    assert updated[0]["candidates"][0]["gain"] == 1
+    assert panel[0]["candidates"][0]["gain"] is None
