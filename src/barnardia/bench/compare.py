@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 from typing import NoReturn
 
-from barnardia.train.features.panels import load_panel
+from barnardia.train.features.panels import load_panel, unique_fields
 
 from .artifacts import read_artifact
 from .comparison_metrics import compare
@@ -171,7 +171,7 @@ def render(args: argparse.Namespace) -> str:
     if review_only or labels is not None:
         if labels is None:
             return json.dumps(manifest(pairs(panel, baseline, candidate)), ensure_ascii=False)
-        records = json.loads(labels.read_bytes())
+        records = json.loads(labels.read_bytes(), object_pairs_hook=unique_fields)
         if not isinstance(records, list):
             raise ValueError("expected a list of review labels")
         changes = pairs(panel, baseline, candidate, records=records)

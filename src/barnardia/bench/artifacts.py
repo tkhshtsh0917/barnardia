@@ -10,6 +10,7 @@ from typing import Any
 
 from barnardia.rerank.boundary import Boundary
 from barnardia.rerank.retrieval import shortlist_order, validate_weight
+from barnardia.train.features.panels import unique_fields
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ def identity(value: Any) -> tuple[type, Any]:
 
 def read_matching(path: Path, panel: list[dict], fingerprint: str) -> tuple[dict, str]:
     raw = path.read_bytes()
-    report = json.loads(raw)
+    report = json.loads(raw, object_pairs_hook=unique_fields)
     if not isinstance(report, dict) or not isinstance(report.get("rows"), list):
         raise ValueError(f"{path}: expected a benchmark report with rows")
     if report["panel_sha256"] != fingerprint:

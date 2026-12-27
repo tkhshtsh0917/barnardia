@@ -415,3 +415,49 @@ def test_judgment_rank_tracks_the_returned_order(comparison, tmp_path, capsys):
     assert detail["baseline"]["next_judgment_rank"] == 2
     assert detail["candidate"]["status"] == "unresolved"
     assert detail["candidate"]["next_judgment_rank"] == 1
+
+
+@pytest.mark.parametrize("source", ["baseline", "candidate", "baseline-first", "candidate-first"])
+def test_rejects_duplicate_report_fields(source, comparison, tmp_path: Path, capsys) -> None:
+    panel, ranking, scores = comparison
+    output = tmp_path / "comparison.json"
+    args = ["bench", "--kind", "compare", str(panel), "--cutoff", "2", "--output", str(output)]
+
+    for side in ("baseline", "candidate"):
+        path = tmp_path / side
+        raw = json.dumps(ranking)
+        if side == source:
+            raw = raw.replace('"ids":', r'"i\u0064s": ["1", 1], "ids":')
+        path.write_text(raw)
+        args.extend([f"--{side}", str(path)])
+
+    if source.endswith("-first"):
+        prior = tmp_path / "prior.json"
+        prior.write_text(json.dumps(scores).replace('"score":', '"score": [0, 1, 2, 3], "score":'))
+        args.extend([f"--{source}", str(prior)])
+
+    with pytest.raises(SystemExit) as error:
+        main(args)
+
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert "duplicate field" in captured.err
+    assert captured.out == ""
+    assert not output.exists()
+
+
+def test_rejects_duplicate_review_label_fields(comparison, tmp_path: Path, capsys) -> None:
+    panel, baseline, candidate = comparison
+    candidate["rows"][0]["scores"]["score"] = [1, 2, 3, 0]
+    run(tmp_path, panel, baseline, candidate, "--review-only")
+    (pair,) = json.loads(capsys.readouterr().out)
+
+    labels = tmp_path / "labels.json"
+    raw = json.dumps([{"key": pair["key"], "labels": ["Y", "N"]}])
+    labels.write_text(raw.replace('"labels":', '"labels": ["N", "Y"], "labels":'))
+
+    with pytest.raises(SystemExit) as error:
+        run(tmp_path, panel, baseline, candidate, "--review-labels", str(labels))
+
+    assert error.value.code == 2
+    assert "duplicate field" in capsys.readouterr().err

@@ -206,9 +206,11 @@ a judgment file. Files written with `--output` always use UTF-8.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`
 for an unjudged candidate. Panel validation rejects booleans and floats,
-including `0.0` and `1.0`. Each JSON object in the panel or supplemental
-judgments must have unique field names. If you convert an older panel,
-regenerate its reports because changing the panel bytes changes the fingerprint.
+including `0.0` and `1.0`. Use unique field names in every JSON object, including
+nested objects. The comparison checks the panel, both benchmark reports,
+first-stage reports, supplemental judgments, and paired review labels.
+If you convert an older panel, regenerate its reports because changing
+the panel bytes changes the fingerprint.
 
 The reports must match the panel fingerprint and question order. Full-score
 reports must also match candidate order. Use `--baseline-method` or
