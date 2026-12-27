@@ -112,3 +112,37 @@ def test_duplicate_field_and_criterion(inputs):
     updated, _ = supplement(path, panel, data["panel_sha256"])
     assert updated[0]["candidates"][0]["gain"] == 1
     assert panel[0]["candidates"][0]["gain"] is None
+
+
+@pytest.mark.parametrize("mode", ["missing-headroom", "review-only", "review-labels"])
+def test_invalid_mode_never_publishes_a_report(inputs, mode):
+    args, path, data = inputs
+    path.write_text(json.dumps(data))
+    output = path.with_name("report.json")
+
+    if mode == "missing-headroom":
+        args.remove("--headroom")
+    elif mode == "review-only":
+        args.append("--review-only")
+    else:
+        args.extend(["--review-labels", str(path)])
+
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--judgments", str(path), "--output", str(output)])
+    assert exc.value.code == 2
+    assert not output.exists()
+
+
+def test_scope_by_typed_query_id_and_validate_entire_panel(inputs):
+    _, path, data = inputs
+    panel = [{"id": q, "candidates": [{"id": "1", "gain": None}]} for q in (1, "1")]
+    data["judgments"] = [dict(record(), query_id=1)]
+    path.write_text(json.dumps(data))
+
+    updated, provenance = supplement(path, panel, data["panel_sha256"])
+    assert [row["candidates"][0]["gain"] for row in updated] == [1, None]
+    assert provenance["applied"] == 1
+
+    panel[1]["gain_criterion"] = "sufficiency"
+    with pytest.raises(ValueError, match="criterion"):
+        supplement(path, panel, data["panel_sha256"])
