@@ -326,3 +326,18 @@ def test_ascii_stdout_preserves_judgment_ids(tmp_path: Path, errors: str) -> Non
     row = json.loads(result.stdout.decode("ascii"))["rows"][0]
     assert row["headroom"]["baseline"]["next_judgment_id"] == identifier
     assert row["headroom"]["candidate"]["next_judgment_id"] == identifier
+
+
+@pytest.mark.parametrize("errors", ["replace", "ignore"])
+def test_stdout_rejects_loss_of_ascii_characters(tmp_path: Path, errors: str) -> None:
+    # CP864 has an Arabic percent sign in place of the ASCII percent sign.
+    args = inputs(tmp_path, "%", gain=None, alternative="?")
+    result = subprocess.run(
+        [sys.executable, "-m", "barnardia", "bench", *args, "--diagnostics"],
+        env={**os.environ, "PYTHONIOENCODING": f"cp864:{errors}"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert "--output" in result.stderr.decode("cp864")

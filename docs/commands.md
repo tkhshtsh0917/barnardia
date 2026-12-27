@@ -202,7 +202,9 @@ when stderr is unavailable.
 On filesystems without hard links, omit `--output` to print JSON to stdout.
 For non-UTF-8 stdout encodings, the command uses JSON Unicode escapes to
 preserve identifiers and text. Parse the JSON before copying an ID into
-a judgment file. Files written with `--output` always use UTF-8.
+a judgment file. If the escaped report still cannot round-trip through
+the stdout encoding, the command exits with status 2 before printing it.
+Use `--output` to write UTF-8 regardless of the terminal encoding.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`
 for an unjudged candidate. Panel validation rejects booleans and floats,

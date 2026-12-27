@@ -105,6 +105,14 @@ def _write_stdout(payload: str) -> None:
         # stream can change an ID, preserving existing JSON escapes verbatim.
         payload = re.sub(r"[^\x00-\x7f]+", lambda match: json.dumps(match[0])[1:-1], payload)
 
+        # Some codecs cannot even represent every printable ASCII character.
+        try:
+            lossless = payload.encode(encoding).decode(encoding) == payload
+        except UnicodeError:
+            lossless = False
+        if not lossless:
+            raise ValueError(f"stdout encoding {encoding} cannot preserve the report, use --output")
+
     print(payload)
 
 
