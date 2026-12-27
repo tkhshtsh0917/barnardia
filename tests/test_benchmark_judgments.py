@@ -163,3 +163,34 @@ def test_rejects_repeated_judgment_options(inputs, order, capfd):
     assert exc.value.code == 2
     assert "--judgments" in capfd.readouterr().err
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("original", "duplicate"),
+    [
+        ('"id": "q"', '"id": "other", "id": "q"'),
+        ('"id": "1"', '"id": 2, "id": "1"'),
+        ('"gain": null', '"gain": 1, "gain": null'),
+        ('"gain": null', r'"g\u0061in": 1, "gain": null'),
+    ],
+)
+def test_rejects_duplicate_panel_fields_even_with_matching_reports(inputs, original, duplicate, capfd):
+    args, path, data = inputs
+    panel = path.with_name("panel.jsonl")
+    panel.write_text(panel.read_text().replace(original, duplicate, 1))
+    data["panel_sha256"] = sha256(panel.read_bytes()).hexdigest()
+    path.write_text(json.dumps(data | {"judgments": [record(gain=0)]}))
+
+    for name in ("baseline", "candidate"):
+        report = path.with_name(name)
+        report.write_text(
+            json.dumps(json.loads(report.read_bytes()) | {"panel_sha256": data["panel_sha256"]})
+        )
+
+    output = path.with_name("report.json")
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--judgments", str(path), "--output", str(output)])
+
+    assert exc.value.code == 2
+    assert "duplicate" in capfd.readouterr().err
+    assert not output.exists()

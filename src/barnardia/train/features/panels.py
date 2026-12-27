@@ -18,9 +18,17 @@ def validate_gain(gain: object) -> None:
         raise ValueError("expected an integer 0 or 1, or null for an unjudged candidate")
 
 
+def unique_fields(items: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject ambiguous JSON objects before a repeated key can hide a gain or ID."""
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate field in JSON object")
+    return result
+
+
 def load_panel(path: Path) -> tuple[list[dict[str, Any]], str]:
     raw = path.read_bytes()
-    rows = [json.loads(line) for line in raw.splitlines()]
+    rows = [json.loads(line, object_pairs_hook=unique_fields) for line in raw.splitlines()]
 
     if not rows or len({row["id"] for row in rows}) != len(rows):
         raise ValueError("panel requires unique question IDs")

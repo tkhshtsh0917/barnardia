@@ -4,14 +4,7 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
-from barnardia.train.features.panels import validate_gain
-
-
-def _unique_items(items: list[tuple[str, object]]) -> dict:
-    result = dict(items)
-    if len(result) != len(items):
-        raise ValueError("duplicate field in judgments")
-    return result
+from barnardia.train.features.panels import unique_fields, validate_gain
 
 
 def _id(value: object) -> str | int:
@@ -23,7 +16,7 @@ def _id(value: object) -> str | int:
 def supplement(path: Path, panel: list[dict], fingerprint: str) -> tuple[list[dict], dict]:
     """Fill only missing gains, keeping the ranking input and its fingerprint intact."""
     raw = path.read_bytes()
-    payload = json.loads(raw, object_pairs_hook=_unique_items)
+    payload = json.loads(raw, object_pairs_hook=unique_fields)
     if not isinstance(payload, dict) or set(payload) != {"panel_sha256", "criterion", "judgments"}:
         raise ValueError("expected panel_sha256, criterion and judgments")
     if payload["panel_sha256"] != fingerprint:

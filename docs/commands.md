@@ -203,8 +203,9 @@ On filesystems without hard links, omit `--output` to print JSON to stdout.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`
 for an unjudged candidate. Panel validation rejects booleans and floats,
-including `0.0` and `1.0`. If you convert an older panel, regenerate its
-reports because changing the panel bytes changes the fingerprint.
+including `0.0` and `1.0`. Each JSON object in the panel or supplemental
+judgments must have unique field names. If you convert an older panel,
+regenerate its reports because changing the panel bytes changes the fingerprint.
 
 The reports must match the panel fingerprint and question order. Full-score
 reports must also match candidate order. Use `--baseline-method` or
