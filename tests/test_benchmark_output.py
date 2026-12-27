@@ -341,3 +341,40 @@ def test_stdout_rejects_loss_of_ascii_characters(tmp_path: Path, errors: str) ->
     assert result.returncode == 2
     assert result.stdout == b""
     assert "--output" in result.stderr.decode("cp864")
+
+
+def test_stdout_encodes_the_report_and_newline_together(tmp_path: Path) -> None:
+    args = inputs(tmp_path, "文書")
+    result = subprocess.run(
+        [sys.executable, "-m", "barnardia", "bench", *args, "--diagnostics"],
+        env={**os.environ, "PYTHONIOENCODING": "punycode:strict"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 0
+    row = json.loads(result.stdout.decode("punycode"))["rows"][0]
+    assert row["diagnostics"]["candidate_first"]["id"] == "文書"
+
+
+def test_stdout_rejects_codecs_that_buffer_the_entire_report(tmp_path: Path) -> None:
+    args = inputs(tmp_path)
+    result = subprocess.run(
+        [sys.executable, "-m", "barnardia", "bench", *args, "--review-only"],
+        env={**os.environ, "PYTHONIOENCODING": "idna:strict"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == b""
+
+
+def test_missing_stdout_requires_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = inputs(tmp_path)
+    output = tmp_path / "result.json"
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", None)
+        with pytest.raises(SystemExit, match="2"):
+            main(args)
+        main([*args, "--output", str(output)])
+
+    assert json.loads(output.read_bytes())["cutoff"] == 10
