@@ -7,11 +7,14 @@ import os
 import shlex
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 if __package__:
+    from .build_paths import has_build_path
     from .runtime_notices import collect_notices, command, stage_notices
 else:
+    from build_paths import has_build_path
     from runtime_notices import collect_notices, command, stage_notices
 
 
@@ -53,7 +56,8 @@ def build_wheel(
     expression, notices = collect_notices(source, target, rust_doc)
 
     platform_args = ["--compatibility", compatibility, "--auditwheel", "check"] if compatibility else []
-    with stage_notices(source, expression, notices):
+    with TemporaryDirectory(dir=output) as directory, stage_notices(source, expression, notices):
+        staging = Path(directory)
         subprocess.run(
             [
                 maturin,
@@ -66,7 +70,7 @@ def build_wheel(
                 "--interpreter",
                 interpreter,
                 "--out",
-                output,
+                staging,
                 *platform_args,
             ],
             check=True,
@@ -74,16 +78,24 @@ def build_wheel(
             env=environment,
         )
 
-    (wheel,) = output.glob("barnardia-*.whl")
+        (wheel,) = staging.glob("barnardia-*.whl")
+        validate_wheel(wheel, notices)
+        return wheel.rename(output / wheel.name)
+
+
+def validate_wheel(wheel: Path, notices: dict[str, bytes]) -> None:
+    """Reject unsafe build output before exposing it to installers."""
     with ZipFile(wheel) as archive:
+        for member_info in archive.infolist():
+            if has_build_path(archive.read(member_info)):
+                raise ValueError("local build path in wheel; check Rust toolchain and stripping")
+
         for name, content in notices.items():
             (member,) = [
                 entry for entry in archive.namelist() if entry.endswith(f".dist-info/licenses/{name}")
             ]
             if archive.read(member) != content:
                 raise ValueError(f"packaged license differs from the build input: {name}")
-
-    return wheel
 
 
 def main() -> None:

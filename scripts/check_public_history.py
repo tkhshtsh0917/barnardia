@@ -7,6 +7,11 @@ from collections import defaultdict
 from hashlib import sha256
 from pathlib import PurePosixPath
 
+if __package__:
+    from .build_paths import HOME_PATH
+else:
+    from build_paths import HOME_PATH
+
 PRIVATE_DIRECTORIES = {
     "data",
     "datasets",
@@ -64,7 +69,7 @@ PUBLIC_PNG_DIGESTS = {
     },
 }
 FILE_RULES = {
-    "machine-specific home path": rb"/(?:Users|home)/[a-zA-Z0-9_.-]+/",
+    "machine-specific home path": HOME_PATH,
     "credential signature": (
         rb"(?:sk-(?:proj-|ant-api\d+-)?[A-Za-z0-9_-]{25,}|"
         rb"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|"

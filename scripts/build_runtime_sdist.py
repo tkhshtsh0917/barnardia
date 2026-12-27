@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 DYNAMIC_LICENSE_FIELDS = ("License-Expression", "License-File")
-BACKEND_FILES = ("runtime_wheel_backend.py", "build_runtime_wheel.py", "runtime_notices.py")
+BACKEND_FILES = ("build_paths.py", "runtime_wheel_backend.py", "build_runtime_wheel.py", "runtime_notices.py")
 BACKEND_PACKAGE = "_barnardia_build"
 
 

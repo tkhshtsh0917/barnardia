@@ -104,3 +104,29 @@ def test_sdist_marks_only_platform_dependent_license_fields():
             assert b'backend-path = ["."]' in pyproject
             for filename in build_runtime_sdist.BACKEND_FILES:
                 assert archive.extractfile(f"{root}/{backend}/{filename}").read()
+
+
+def test_failed_strip_never_publishes_a_wheel(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    import pytest
+
+    def fake_build(args, **kwargs):
+        staging = args[args.index("--out") + 1]
+        with ZipFile(staging / "barnardia-test.whl", "w") as archive:
+            archive.writestr("barnardia/_rust.so", b"native\x00/Use" + b"rs/test user/.cargo/lib")
+
+    monkeypatch.setattr(build_runtime_wheel, "command", lambda *_: "host: test")
+    monkeypatch.setattr(build_runtime_wheel, "collect_notices", lambda *_: ("MIT", {}))
+    monkeypatch.setattr(build_runtime_wheel, "stage_notices", lambda *_: nullcontext())
+    monkeypatch.setattr(build_runtime_wheel.subprocess, "run", fake_build)
+
+    output = tmp_path / "dist"
+    output.mkdir()
+    source_archive = output / "barnardia-test.tar.gz"
+    source_archive.touch()
+
+    with pytest.raises(ValueError, match="local build path"):
+        build_runtime_wheel.build_wheel(tmp_path, "maturin", "python", output)
+
+    assert list(output.iterdir()) == [source_archive]

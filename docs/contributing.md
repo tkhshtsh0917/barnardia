@@ -88,7 +88,10 @@ python scripts/check_distribution.py "$build_dir"/dist/barnardia-*.tar.gz \
 ```
 
 The runtime sdist uses the release builder when installed with pip.
-Audit the exact files being distributed. The runtime wheel build packages
+Both release build paths check the staged wheel for local paths before
+moving it into the output directory. If stripping fails on macOS, check
+that Cargo and rustc use the rustup proxies and that rust-objcopy can
+load LLVM. Rebuild and audit the exact files being distributed. The runtime wheel build packages
 the locked Cargo dependency licenses and the Rust standard library notices
 and declares them in the wheel metadata. The audit checks that the declared
 licenses are present and verifies every wheel file against its RECORD digest.
