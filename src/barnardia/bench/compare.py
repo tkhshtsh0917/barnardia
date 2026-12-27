@@ -1,8 +1,10 @@
 """Compare benchmark reports for the same frozen candidate panel."""
 
 import argparse
+import codecs
 import json
 import os
+import re
 import sys
 from collections.abc import Callable
 from contextlib import suppress
@@ -83,9 +85,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         payload = render(args)
         if args.output is None:
-            # A surrogate-escaping stdout can otherwise emit invalid JSON bytes.
-            payload.encode("utf-8")
-            print(payload)
+            _write_stdout(payload)
         else:
             _publish(args.output, payload, private=args.review_only, warn=warnings.append)
     except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
@@ -93,6 +93,19 @@ def main(argv: list[str] | None = None) -> None:
 
     if warnings:
         _write_stderr("".join(warnings))
+
+
+def _write_stdout(payload: str) -> None:
+    # Reject lone surrogates even on streams configured to pass them through.
+    payload.encode("utf-8")
+
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    if codecs.lookup(encoding).name not in ("utf-8", "utf-8-sig"):
+        # Only JSON strings can contain non-ASCII text. Escape it before a lossy
+        # stream can change an ID, preserving existing JSON escapes verbatim.
+        payload = re.sub(r"[^\x00-\x7f]+", lambda match: json.dumps(match[0])[1:-1], payload)
+
+    print(payload)
 
 
 def _write_stderr(message: str) -> None:

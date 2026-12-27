@@ -200,6 +200,9 @@ the temporary link and directory. Editing the linked file changes the report.
 If the destination already exists, the command exits with status 2 even
 when stderr is unavailable.
 On filesystems without hard links, omit `--output` to print JSON to stdout.
+For non-UTF-8 stdout encodings, the command uses JSON Unicode escapes to
+preserve identifiers and text. Parse the JSON before copying an ID into
+a judgment file. Files written with `--output` always use UTF-8.
 
 Set each candidate's `gain` to the JSON integer `0` or `1`, or use `null`
 for an unjudged candidate. Panel validation rejects booleans and floats,

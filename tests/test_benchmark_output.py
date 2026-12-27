@@ -14,12 +14,18 @@ import pytest
 from barnardia.bench.compare import main, render
 
 
-def inputs(directory: Path, identifier: str = "doc", gain: object = 1) -> list[str]:
+def inputs(
+    directory: Path, identifier: str = "doc", gain: object = 1, *, alternative: str | None = None
+) -> list[str]:
     panel = directory / "panel.jsonl"
     doc = {"id": identifier, "text": "text", "gain": gain}
-    panel.write_text(json.dumps({"id": "q", "query": "query", "candidates": [doc]}) + "\n")
+    docs = [doc]
+    if alternative is not None:
+        docs.append({"id": alternative, "text": "alternative", "gain": None})
+
+    panel.write_text(json.dumps({"id": "q", "query": "query", "candidates": docs}) + "\n")
     report = directory / "report.json"
-    row = {"id": "q", "seconds": 1, "result": {"ids": [identifier], "complete": True}}
+    row = {"id": "q", "seconds": 1, "result": {"ids": [item["id"] for item in docs], "complete": True}}
     digest = hashlib.sha256(panel.read_bytes()).hexdigest()
     report.write_text(json.dumps({"kind": "local", "panel_sha256": digest, "rows": [row]}))
 
@@ -300,3 +306,23 @@ def test_legacy_namespace_can_add_judgments(tmp_path: Path, capsys) -> None:
     options.headroom = True
     main([*argv, "--headroom", "--judgments", str(path)])
     assert render(options) + "\n" == capsys.readouterr().out
+
+
+@pytest.mark.parametrize("errors", ["replace", "ignore", "backslashreplace", "strict"])
+def test_ascii_stdout_preserves_judgment_ids(tmp_path: Path, errors: str) -> None:
+    identifier = 'あ🌱"\\u1234'
+    args = inputs(tmp_path, identifier, gain=None, alternative="?")
+    digest = hashlib.sha256((tmp_path / "panel.jsonl").read_bytes()).hexdigest()
+    judgments = tmp_path / "votes.json"
+    judgments.write_text(json.dumps({"panel_sha256": digest, "criterion": "gain", "judgments": []}))
+
+    result = subprocess.run(
+        [sys.executable, "-m", "barnardia", "bench", *args, "--headroom", "--judgments", str(judgments)],
+        env={**os.environ, "PYTHONIOENCODING": f"ascii:{errors}"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    row = json.loads(result.stdout.decode("ascii"))["rows"][0]
+    assert row["headroom"]["baseline"]["next_judgment_id"] == identifier
+    assert row["headroom"]["candidate"]["next_judgment_id"] == identifier
