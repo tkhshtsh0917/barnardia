@@ -32,6 +32,9 @@ def test_comparison_examples_match_documented_source_archive() -> None:
     version = re.search(r"tar -xzf barnardia-([0-9.]+)\.tar\.gz", guide)
     assert version
     release = f"barnardia-{version[1]}"
+    assert f"With Barnardia {version[1]} installed" in guide
+    assert f"with Barnardia {version[1]} and the base installation" in guide
+    assert f"https://pypi.org/project/barnardia/{version[1]}/#files" in guide
 
     for script in ("external_rankings.py", "benchmark_table.py"):
         path = f"examples/{script}"

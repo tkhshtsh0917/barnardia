@@ -68,7 +68,7 @@ def read_artifact(
     if first_stage is not None and (shortlist is None or report.get("kind") == "endpoint"):
         raise ValueError(f"{path}: a local cascade with a declared shortlist is required")
 
-    prior_rows, source = first_stage_source(first_stage, report, panel, fingerprint)
+    prior_rows, source = first_stage_source(first_stage, report, panel, fingerprint, report_path=path)
     verified = source is not None and source["model_match"] == "snapshot_sha256"
     depth = 10 if report.get("kind") in {"local", "endpoint"} else None
 
@@ -113,12 +113,16 @@ def identity(value: Any) -> tuple[type, Any]:
 
 def read_matching(path: Path, panel: list[dict], fingerprint: str) -> tuple[dict, str]:
     raw = path.read_bytes()
-    report = json.loads(raw, object_pairs_hook=unique_fields)
+    try:
+        report = json.loads(raw, object_pairs_hook=unique_fields)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+
     if not isinstance(report, dict) or not isinstance(report.get("rows"), list):
         raise ValueError(f"{path}: expected a benchmark report with rows")
-    if report.get("kind") == "external":
-        if any(not isinstance(row, dict) or "id" not in row for row in report["rows"]):
-            raise ValueError("expected an external record with an ID")
+    for number, row in enumerate(report["rows"], start=1):
+        if not isinstance(row, dict) or "id" not in row:
+            raise ValueError(f"{path}: expected a question ID in row {number}")
     if report.get("panel_sha256") != fingerprint:
         raise ValueError(f"{path}: panel fingerprint mismatch")
     if [identity(row["id"]) for row in report["rows"]] != [identity(row["id"]) for row in panel]:
@@ -127,7 +131,7 @@ def read_matching(path: Path, panel: list[dict], fingerprint: str) -> tuple[dict
 
 
 def first_stage_source(
-    path: Path | None, report: dict, panel: list[dict], fingerprint: str
+    path: Path | None, report: dict, panel: list[dict], fingerprint: str, *, report_path: Path
 ) -> tuple[list[dict], dict | None]:
     if path is None:
         return [], None
@@ -148,22 +152,22 @@ def first_stage_source(
         raise ValueError(f"{path}: first-stage report must contain standalone cross-encoder scores")
 
     model = report.get("cross_encoder", report.get("model_id"))
-    before, after = snapshot_hash(first), snapshot_hash(report)
+    before, after = snapshot_hash(first, path), snapshot_hash(report, report_path)
     same_model = before == after if before and after else first.get("model_id") == model and bool(model)
     if not same_model or first.get("device") != report.get("device") or not first.get("device"):
-        raise ValueError("first-stage model or device differs from the cascade")
+        raise ValueError(f"{path}: first-stage model or device differs from the cascade in {report_path}")
     return first["rows"], {
         "report_sha256": digest,
         "model_match": "snapshot_sha256" if before and after else "name_and_device",
     }
 
 
-def snapshot_hash(report: dict) -> str | None:
+def snapshot_hash(report: dict, path: Path) -> str | None:
     digest = report.get("model_sha256")
     if digest is None:
         return None
     if not isinstance(digest, str) or re.fullmatch(r"[a-fA-F0-9]{64}", digest) is None:
-        raise ValueError("model_sha256 must be a 64-digit hexadecimal fingerprint")
+        raise ValueError(f"{path}: model_sha256 must be a 64-digit hexadecimal fingerprint")
     return digest.lower()
 
 

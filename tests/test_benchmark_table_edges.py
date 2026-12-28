@@ -168,3 +168,27 @@ def test_rejects_unpaired_surrogate_in_local_model_name(tmp_path, encoding):
     process = table(tmp_path, encoding=encoding)
     assert (process.returncode, process.stdout) == (2, b"")
     assert b"surrogate" in process.stderr
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"rows": [None]},
+        {"rows": [{}]},
+        {"model_sha256": "broken"},
+        {"model_id": "different"},
+    ],
+)
+def test_prior_metadata_errors_identify_the_file(tmp_path, change):
+    digest = write_panel(tmp_path)
+    model = dict(model_id="small", device="cpu", panel_sha256=digest)
+    row = dict(id=0, result=dict(ids=[2], complete=False), seconds=0.1)
+    save(tmp_path / "case", dict(rows=[row], shortlist=2, **model))
+    save(tmp_path / "runs", [dict(name="a", report="case"), dict(name="b", report="case", first="prior")])
+
+    prior = dict(id=0, ids=[0, 1, 2], scores={"score": [3, 2, 1]}, seconds=0.1)
+    save(tmp_path / "prior", dict(rows=[prior], **model) | change)
+
+    process = table(tmp_path)
+    assert (process.returncode, process.stdout) == (2, b"")
+    assert b"prior:" in process.stderr
