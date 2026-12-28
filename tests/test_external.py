@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from hashlib import sha256
 from pathlib import Path
 
@@ -23,7 +24,7 @@ def panel(tmp_path: Path) -> Path:
     return panel
 
 
-def save(panel: Path, name: str, rows: list[dict], **overrides: object) -> Path:
+def save(panel: Path, name: str, rows: Iterable[dict], **overrides: object) -> Path:
     options = dict(
         panel_sha256=sha256(panel.read_bytes()).hexdigest(),
         model="engine",
@@ -130,6 +131,7 @@ def test_reject_inconsistent_runs_and_preserve_files(panel: Path) -> None:
         dict(timing_scope="online"),
         dict(max_tokens=False),
         dict(revision=" "),
+        dict(model="\ud800"),
     ]:
         with pytest.raises(ValueError, match="fingerprint|expected"):
             save(panel, "out", rows, **settings)
@@ -149,3 +151,38 @@ def test_no_implicit_missing_time_for_legacy_or_measured_runs(panel: Path) -> No
         path.write_text(json.dumps(report | settings), encoding="utf-8")
         with pytest.raises(ValueError, match="latency"):
             JudgmentSession(panel, path, path, cutoff=1)
+
+
+@pytest.mark.parametrize("mode", ["ids", "scores"])
+def test_iterator_reusing_row_and_candidate_buffers(panel: Path, mode: str) -> None:
+    def rankings():
+        items = [{"id": key, "score": i} for i, key in enumerate((1, "1", "山"))]
+        row = {"scores": items} if mode == "scores" else {"ids": ["1", 1], "complete": True}
+
+        row["id"] = "7"
+        yield row
+
+        row["id"] = 7
+        if mode == "scores":
+            items[0]["score"] = 3
+        else:
+            row["ids"].reverse()
+        yield row
+
+    path = save(panel, mode, rankings())
+    first, second = json.loads(path.read_bytes())["rows"]
+    assert [first["id"], second["id"]] == [7, "7"]
+    if mode == "scores":
+        assert first["scores"]["score"] == [3, 1, 2]
+        assert second["scores"]["score"] == [0, 1, 2]
+    else:
+        assert first["result"]["ids"] == [1, "1"]
+        assert second["result"]["ids"] == ["1", 1]
+
+
+def test_duration_must_allow_millisecond_summary(panel: Path) -> None:
+    rows = [dict(id=q, ids=[1], complete=True, seconds=1e306) for q in (7, "7")]
+    with pytest.raises(ValueError, match="duration"):
+        save(panel, "overflow", rows, timing_scope="model")
+
+    assert not (panel.parent / "overflow").exists()
