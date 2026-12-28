@@ -159,6 +159,10 @@ def test_sdist_must_include_external_ranking_guide_and_example():
     members = [
         ("pkg/PKG-INFO", info, "pkg"),
         ("pkg/docs/training.md", b"[Import rankings](commands.md)", "pkg"),
+        ("pkg/examples/encoder/judgments.py", b"import barnardia", "pkg"),
+        ("pkg/docs/index.md", b"Home", "pkg"),
+        ("pkg/docs/reference/rust.md", b"Rust reference", "pkg"),
+        ("pkg/assets/wordmark.svg", b"<svg/>", "pkg"),
         ("pkg/docs/commands.md", b"", "pkg"),
     ]
 
@@ -169,3 +173,10 @@ def test_sdist_must_include_external_ranking_guide_and_example():
     members[-1] = ("pkg/docs/commands.md", b"Import rankings", "pkg")
     members.append(("pkg/examples/external_rankings.py", b"import barnardia", "pkg"))
     assert check_distribution.source_metadata_issues(members) == []
+
+    for member in members[2:6]:
+        name, _, _ = member
+        remaining = [item for item in members if item != member]
+        assert check_distribution.source_metadata_issues(remaining) == [
+            ("pkg/PKG-INFO", f"missing or empty source guide or example: {name.removeprefix('pkg/')}")
+        ]

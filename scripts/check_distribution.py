@@ -97,7 +97,15 @@ def source_metadata_issues(members):
                 issues.append((name, f"declared license is missing or empty: {license_path}"))
         if metadata["Name"] == "barnardia":
             present = {path for path, data, _ in members if data}
-            for guide in ("docs/training.md", "docs/commands.md", "examples/external_rankings.py"):
+            for guide in (
+                "docs/training.md",
+                "docs/commands.md",
+                "examples/external_rankings.py",
+                "examples/encoder/judgments.py",
+                "docs/index.md",
+                "docs/reference/rust.md",
+                "assets/wordmark.svg",
+            ):
                 if f"{root}/{guide}" not in present:
                     issues.append((name, f"missing or empty source guide or example: {guide}"))
 
