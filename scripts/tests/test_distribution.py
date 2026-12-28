@@ -152,3 +152,20 @@ def test_nested_build_roots_are_rejected_by_builder_and_archive_audit():
         assert check_distribution.member_issues("module.so", contents) == ["local build path"]
 
     assert not has_build_path(b"/tmp/example\x00/barnardia/crates/core/file.rs")
+
+
+def test_sdist_must_include_external_ranking_guide_and_example():
+    info = b"Name: barnardia\nDynamic: License-File\nDynamic: License-Expression\n"
+    members = [
+        ("pkg/PKG-INFO", info, "pkg"),
+        ("pkg/docs/training.md", b"[Import rankings](commands.md)", "pkg"),
+        ("pkg/docs/commands.md", b"", "pkg"),
+    ]
+
+    assert check_distribution.source_metadata_issues(members) == [
+        ("pkg/PKG-INFO", "missing or empty source guide or example: docs/commands.md"),
+        ("pkg/PKG-INFO", "missing or empty source guide or example: examples/external_rankings.py"),
+    ]
+    members[-1] = ("pkg/docs/commands.md", b"Import rankings", "pkg")
+    members.append(("pkg/examples/external_rankings.py", b"import barnardia", "pkg"))
+    assert check_distribution.source_metadata_issues(members) == []
