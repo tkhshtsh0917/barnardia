@@ -1119,6 +1119,9 @@ the same held-out panels before enabling the blend.
 
 From two saved reports on the same text panel, prepare shuffled tasks without method names,
 ranks, scores or IDs. The experimental Python helper needs no model or training dependencies.
+You can also [import external rankings](commands.md#import-external-rankings).
+The [end-to-end example](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/encoder/judgments.py)
+combines ordered IDs with full scores and exports a judged training window.
 
 ```python
 from pathlib import Path

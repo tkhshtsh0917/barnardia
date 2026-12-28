@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from barnardia.bench.annotation import JudgmentSession
+from barnardia.bench.external import write_external_report
 
 
 def example(root: Path) -> list[dict]:
@@ -16,10 +17,13 @@ def example(root: Path) -> list[dict]:
     panel.write_bytes(json.dumps(row).encode())
     digest = sha256(panel.read_bytes()).hexdigest()
 
-    for path, order in ((left, [0, 1, 2]), (right, [1, 0, 2])):
-        result = dict(ids=order, complete=True)
-        report = dict(panel_sha256=digest, rows=[dict(id="fruit", seconds=0, result=result)])
-        path.write_bytes(json.dumps(report).encode())
+    source = dict(panel_sha256=digest, revision="1", preprocessing="plain text", max_tokens=None)
+    first = [{"id": "fruit", "ids": [0, 1, 2], "complete": True}]
+    scores = [{"id": i, "score": value} for i, value in enumerate([0.5, 0.9, 0.1])]
+    second = [{"id": "fruit", "scores": scores}]
+
+    write_external_report(panel, first, left, model="input order", **source)
+    write_external_report(panel, second, right, model="fruit", **source)
 
     records = []
     session = JudgmentSession(panel, left, right, cutoff=3)

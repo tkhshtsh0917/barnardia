@@ -95,3 +95,12 @@ from training to benefit from improved precision on low-variance features.
 Both sufficiency formats are separate from residual and
 anchored attention files. Older loaders cannot use v2. Earlier attention files still use
 their original scoring paths. No fusion is applied by default.
+
+### External reports in 0.22
+
+The [external report writer](commands.md#import-external-rankings) is experimental.
+The CLI and `JudgmentSession` can still read earlier ranked and full-score reports.
+Use Barnardia 0.22 or later to read imported runs. An untimed external run has
+`seconds: null` on all rows and `latency_ms: null` in its comparison summary.
+Legacy inputs still require measured seconds. Keep the panel bytes and the
+digest recorded during scoring together with each run.

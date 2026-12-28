@@ -134,6 +134,21 @@ jobs:
             --output "$RUNNER_TEMP/comparison-example/result.json"
           "$venv/bin/python" -c 'import json, sys; assert json.load(open(sys.argv[1]))["paired_ndcg"]["wins"] == 1' \
             "$RUNNER_TEMP/comparison-example/result.json"
+          mkdir "$RUNNER_TEMP/external-example"
+          (
+            cd "$RUNNER_TEMP/external-example"
+            "$venv/bin/python" -I "$GITHUB_WORKSPACE/examples/external_rankings.py"
+            "$venv/bin/barnardia" bench --kind compare --baseline before.json --candidate after.json \
+              --cutoff 2 questions.jsonl --output comparison.json
+            "$venv/bin/python" -I - <<'PY'
+          import json
+
+          with open("comparison.json", encoding="utf-8") as stream:
+              report = json.load(stream)
+          assert report["paired_ndcg"]["wins"] == 1
+          assert report["candidate"]["latency_ms"] is None
+          PY
+          )
       - name: Install test extras
         working-directory: ${{ runner.temp }}
         run: |
