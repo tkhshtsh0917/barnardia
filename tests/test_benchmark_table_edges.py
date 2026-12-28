@@ -147,3 +147,16 @@ def test_model_identifiers_and_shared_embedding_latency(tmp_path):
     assert scheduled["source"]["final_model"] == "last"
     assert cross["source"]["model_id"] == "small"
     assert cross["source"]["final_model_id"] == "large"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "ascii"])
+def test_rejects_unpaired_surrogate_in_local_model_name(tmp_path, encoding):
+    digest = write_panel(tmp_path)
+    row = dict(id=0, ids=[0, 1, 2], scores={"score": [3, 2, 1]}, seconds=0.1)
+    report = dict(kind="cross", panel_sha256=digest, rows=[row], model_id="local-\udc80")
+    save(tmp_path / "report", report)
+    save(tmp_path / "runs", [dict(name=name, report="report") for name in ("a", "b")])
+
+    process = table(tmp_path, encoding=encoding)
+    assert (process.returncode, process.stdout) == (2, b"")
+    assert b"surrogate" in process.stderr

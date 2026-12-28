@@ -173,7 +173,7 @@ def main():
         parser.error("use a positive cutoff and at least 100 bootstrap samples")
     try:
         table = build_table(args.panel, args.runs, args.cutoff, args.samples, args.seed)
-        payload = json.dumps(table, allow_nan=False, indent=2)
+        payload = json.dumps(table, ensure_ascii=False, allow_nan=False, indent=2)
         if args.json:
             write_json_stdout(payload, hint="use UTF-8 stdout")
         else:
