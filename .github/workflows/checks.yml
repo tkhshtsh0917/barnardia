@@ -138,6 +138,11 @@ jobs:
           (
             cd "$RUNNER_TEMP/external-example"
             "$venv/bin/python" -I "$GITHUB_WORKSPACE/examples/external_rankings.py"
+            echo '[{"name":"original","report":"before.json"},{"name":"fruit","report":"after.json"}]' > runs.json
+            "$venv/bin/python" -I "$GITHUB_WORKSPACE/examples/benchmark_table.py" questions.jsonl runs.json \
+              --cutoff 2 --json > table.json
+            "$venv/bin/python" -c 'import json; assert json.load(open("table.json"))["runs"][1]["vs_baseline"]["wins"] == 1'
+
             "$venv/bin/barnardia" bench --kind compare --baseline before.json --candidate after.json \
               --cutoff 2 questions.jsonl --output comparison.json
             "$venv/bin/python" -I - <<'PY'

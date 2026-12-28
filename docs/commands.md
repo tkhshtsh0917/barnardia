@@ -228,6 +228,49 @@ latency across equivalent scopes. The helper checks IDs and the panel digest,
 but cannot verify the reported model revision or measurement conditions.
 Use a fresh output path. Keep reports private if identifiers or reasons are sensitive.
 
+### Compare several runs against one baseline
+
+Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/benchmark_table.py)
+with Barnardia 0.23.0 and the base installation. The example reuses the
+paired comparison implementation. It reads local files and makes no model calls.
+Keep the recipe and package versions together because the example imports internal helpers.
+
+Run the [external rankings example](#import-external-rankings) first. In the
+same directory, save this list as `runs.json`. The first run is the baseline.
+Append more objects to compare other systems. Paths are relative to the list.
+
+```json
+[
+  {"name": "original", "report": "before.json"},
+  {"name": "fruit", "report": "after.json"}
+]
+```
+
+```sh
+python benchmark_table.py questions.jsonl runs.json --cutoff 2
+python benchmark_table.py questions.jsonl runs.json --cutoff 2 --json
+```
+
+Expect one win for fruit and no latency measurements. For multi-score reports
+add `"method": "score"` with the score field to use. For a truncated cascade
+add `"first": "first-stage.json"` to supply its matching standalone report.
+The [same validation rules](#compare-saved-benchmark-reports) apply.
+
+- Each mean shows its question count. A dash means unavailable. W/T/L counts
+  paired nDCG wins, ties and losses. Questions without a known positive stay
+  in completion counts and have no nDCG.
+- Compare shortlist recall (`kept`) with losses from screening, choosing the
+  final set and ordering it. On fully judged rows with a known shortlist at
+  least as deep as the cutoff, these losses sum to one minus nDCG. Check
+  denominators before comparing averages.
+- JSON includes the paired interval, losses of at least 0.25 nDCG, MRR,
+  recall, failure counts by reason, report fingerprints and available token
+  usage. Missing legacy reasons are null. Treat reports as private because
+  failure messages and metadata can include sensitive text.
+- Pair counts measure work. They cannot establish cost in dollars or FLOPs.
+  Check timing scope, hardware, warmup, padding and model revisions before
+  interpreting latency. The table does not infer speedups.
+
 ### Compare saved benchmark reports
 
 Run two benchmarks on the same JSONL panel, then compare their saved reports.

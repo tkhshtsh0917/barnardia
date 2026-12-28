@@ -25,6 +25,7 @@ class Ranking:
     shortlist: list[int] | None
     scored_pairs: int | None = None
     first_input: dict | None = None
+    failure_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -294,4 +295,6 @@ def read_ranking(
     pairs = row.get("scored_pairs")
     if pairs is not None and (type(pairs) is not int or pairs < 0):
         raise ValueError(f"{label}: invalid scored-pair count")
-    return Ranking(ranking, seconds, complete, selected, pairs, row.get("first_input"))
+    reason = row["result"].get("reason") if not complete else None
+    failure = reason if isinstance(reason, str) and reason.strip() else None
+    return Ranking(ranking, seconds, complete, selected, pairs, row.get("first_input"), failure)
