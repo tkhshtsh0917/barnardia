@@ -120,3 +120,66 @@ class JudgmentSession:
                     pending.add((i, order[rank - 1]))
 
         return self._batch(pending)
+
+    def _training_rows(self, width: int) -> list[tuple[int, dict, list[int]]]:
+        if type(width) is not int or not 3 <= width <= self._cutoff:
+            raise ValueError("training width must be between three and the cutoff")
+        if any(row.get("split") != "train" for row in self._rows):
+            raise ValueError("use a dedicated panel with split=train on every row")
+
+        return [
+            (i, row, ranking.positions[:width] if ranking.complete else [])
+            for i, (row, ranking) in enumerate(zip(self._rows, self._baseline.rankings, strict=True))
+        ]
+
+    def training_batch(self, width: int, *, protect: int, seed: int) -> list[dict]:
+        """Finish negative leaders and a fixed sample of positive leaders in baseline order."""
+        from random import Random
+
+        if type(protect) is not int or protect < 0 or type(seed) is not int:
+            raise ValueError("expected a nonnegative protect count and an integer seed")
+
+        pending, positive = set(), []
+        for i, row, order in self._training_rows(width):
+            docs = row["candidates"]
+            if len(order) < width or docs[order[0]]["gain"] is None:
+                continue
+
+            missing = {(i, j) for j in order if docs[j]["gain"] is None}
+            if docs[order[0]]["gain"] == 0:
+                pending.update(missing)
+            else:
+                positive.append(missing)
+
+        for group in Random(seed).sample(positive, min(protect, len(positive))):
+            pending.update(group)
+        return self._batch(pending)
+
+    def training_windows(self, width: int) -> tuple[list[dict], dict]:
+        """Return fully judged mixed baseline windows and counts of omitted questions."""
+        from collections import Counter
+
+        windows = []
+        skipped = Counter()
+        for _, row, order in self._training_rows(width):
+            docs = [row["candidates"][j] for j in order]
+            gains = {doc["gain"] for doc in docs}
+            if len(order) < width:
+                skipped["short_or_incomplete"] += 1
+            elif None in gains:
+                skipped["unjudged"] += 1
+            elif len(gains) == 1:
+                skipped["all_positive" if 1 in gains else "all_negative"] += 1
+            else:
+                candidates = [{k: d[k] for k in ("id", "text", "gain")} for d in docs]
+                windows.append(
+                    dict(
+                        id=row["id"],
+                        query=row["query"],
+                        candidates=candidates,
+                        split="train",
+                        gain_criterion=self._criterion,
+                    )
+                )
+
+        return windows, dict(skipped)

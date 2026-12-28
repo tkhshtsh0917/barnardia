@@ -80,3 +80,33 @@ def test_duplicate_or_stale(tmp_path: Path) -> None:
     inputs(tmp_path, split="test")
     with pytest.raises(ValueError, match="unknown"):
         JudgmentSession(*paths, cutoff=3, answers=answers)
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_finish_training_window(tmp_path: Path, first: int) -> None:
+    panel, left, _ = inputs(tmp_path)
+    args = (panel, left, left)
+    (task,) = JudgmentSession(*args, cutoff=3).next_batch()
+    ledger = tmp_path / "answers"
+    records = [dict(task, gain=first)]
+    ledger.write_bytes(json.dumps(records).encode())
+
+    session = JudgmentSession(*args, cutoff=3, answers=ledger)
+    assert session.training_windows(3) == ([], {"unjudged": 1})
+    assert len(session.training_batch(3, protect=0, seed=1)) == 1 - first
+    (other,) = session.training_batch(3, protect=1, seed=1)
+    ledger.write_bytes(json.dumps([*records, dict(other, gain=1 - first)]).encode())
+
+    updated = JudgmentSession(*args, cutoff=3, answers=ledger)
+    windows, skipped = updated.training_windows(3)
+    assert not skipped
+    assert [(d["id"], d["gain"]) for d in windows[0]["candidates"]] == [(1, first), ("1", 1 - first), (2, 0)]
+    assert not updated.training_batch(3, protect=1, seed=1)
+
+
+def test_no_training_without_split(tmp_path: Path) -> None:
+    session = JudgmentSession(*inputs(tmp_path, split="dev"), cutoff=3)
+    with pytest.raises(ValueError, match="split=train"):
+        session.training_windows(3)
+    with pytest.raises(ValueError, match="split=train"):
+        session.training_batch(3, protect=0, seed=1)

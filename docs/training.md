@@ -1139,3 +1139,30 @@ Call `next_batch()` again for remaining headroom decisions. Deferred tasks stay 
 of the queue. An empty queue can mean a deferred label still blocks a decision.
 To resolve it, replace the null in the ledger instead of appending a duplicate.
 Keys bind tasks to the panel, not a particular ranking or reviewer.
+
+### Turn a training panel into cross-encoder windows
+
+Use a separate panel with `"split": "train"` on **every** row before scoring.
+Keep evaluation questions and documents out of this panel. Once the baseline leaders have
+labels, call `session.training_batch(3, protect=64, seed=21)` to request missing judgments
+in the baseline top three. This includes negative leaders and a seeded sample of up to
+64 positive leaders. Hold the seed and leader labels fixed across resumes. The count is
+for questions, not individual judgments. Deferred entries are skipped.
+
+Append the reviewed tasks to the ledger, reopen the session and export:
+
+```python
+import json
+
+windows, skipped = session.training_windows(3)
+print(skipped)
+if windows:
+    with open("train.jsonl", "x", encoding="utf-8") as output:
+        for window in windows:
+            print(json.dumps(window), file=output)
+```
+
+Only complete baseline rankings with three judged results and both gains contribute.
+The cutoff must cover the width. The candidate report informs review, never the training
+order. Do not use these selected windows to estimate population accuracy. See the
+[offline example](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/encoder/judgments.py).
