@@ -1132,11 +1132,29 @@ tasks = session.next_batch()
 Give reviewers only the task list and the judgment rubric. Keep even blind tasks private.
 Each task shows the panel question and text, which must match what you want to evaluate.
 For each task, copy all fields unchanged and add integer `gain` 0 or 1, or null to defer.
-Save the cumulative list as UTF-8 JSON. Reopen with
-`JudgmentSession(*paths, cutoff=3, answers=Path("answers.json"))`. Serialize
-`session.judgments()` as JSON for `bench --kind compare --headroom --judgments`.
-Call `next_batch()` again for remaining headroom decisions. Deferred tasks stay out
-of the queue. An empty queue can mean a deferred label still blocks a decision.
+Save the cumulative list as UTF-8 JSON in `answers.json`. After each batch,
+replace the session with one that reads the updated ledger. Save the confirmed
+judgments separately for the comparison CLI.
+
+```python
+import json
+
+session = JudgmentSession(*paths, cutoff=3, answers=Path("answers.json"))
+Path("judgments.json").write_text(json.dumps(session.judgments()), encoding="utf-8")
+tasks = session.next_batch()
+```
+
+Use the same cutoff for both steps. The CLI defaults to 10. If your reports
+contain multiple score fields, match `baseline_method` and `candidate_method`
+to `--baseline-method` and `--candidate-method` on every run.
+
+```sh
+barnardia bench --kind compare --baseline before.json --candidate after.json \
+  --cutoff 3 --headroom --judgments judgments.json panel.jsonl
+```
+
+Deferred tasks stay out of the queue. An empty queue can mean a deferred label
+still blocks a decision.
 To resolve it, replace the null in the ledger instead of appending a duplicate.
 Keys bind tasks to the panel, not a particular ranking or reviewer.
 
@@ -1149,10 +1167,15 @@ baseline top three. First it requests any missing leaders, including cases where
 all alternatives were negative and headroom review stopped early. Save each batch
 and reopen with the cumulative ledger until the batch is empty. Once leaders are
 judged or deferred, it completes windows for negative leaders and a seeded sample
-of up to 64 positive leaders. The limit counts questions. Hold the seed and leader
-labels fixed during completion. Deferred entries are skipped.
+of up to 64 positive leaders. Hold the seed and leader labels fixed during
+completion. Deferred entries are skipped.
 
-Append the reviewed tasks to the ledger, reopen the session and export:
+`protect` limits the number of questions sampled from positive leaders. A fully
+judged window can use a slot without generating a task. One sampled question can
+require several judgments. Track the total review budget separately. Export
+includes every eligible window, even if it was complete before sampling.
+
+After the last batch, export from the session that loaded the final ledger:
 
 ```python
 import json

@@ -367,8 +367,12 @@ start with an empty list in `judgments.json`. Copy the original panel's
 
 ```sh
 barnardia bench --kind compare --baseline before.json --candidate after.json \
-  --headroom --judgments judgments.json panel.jsonl
+  --cutoff 3 --headroom --judgments judgments.json panel.jsonl
 ```
+
+This example reviews the top three. Match the cutoff and score fields used to
+collect judgments. Omitting `--cutoff` selects the default of 10, which can
+change the next suggested document or exceed the depth of a saved report.
 
 Each side now includes `next_judgment_id` next to the suggested rank.
 For example, if query `"q"` has a newly judged positive document `42`, add
