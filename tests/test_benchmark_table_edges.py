@@ -58,6 +58,7 @@ def test_incomplete_fallback_validates_prior_without_reconstructing_shortlist(tm
     for change, message in [
         (dict(ids=[0, 1, 8]), "candidate IDs"),
         (dict(scores={"score": None}), "finite score"),
+        (dict(scores={"score": [10**400, 2, 1]}), "finite score"),
         (dict(scores={"score": [3, 2, float("nan")]}), "finite score"),
         (dict(scores={"score": ["bad", 2, 1]}), "finite score"),
     ]:

@@ -1,7 +1,6 @@
 """Read ranked and scored benchmark artifacts against a frozen panel."""
 
 import json
-import math
 import re
 from dataclasses import dataclass
 from hashlib import sha256
@@ -12,7 +11,7 @@ from barnardia.rerank.boundary import Boundary
 from barnardia.rerank.retrieval import shortlist_order, validate_weight
 from barnardia.train.features.panels import unique_fields
 
-from .external_schema import validate_external_report
+from .external_schema import finite_number, validate_external_report
 
 
 @dataclass(frozen=True)
@@ -213,7 +212,7 @@ def _score_values(row: dict, candidate_ids: list, method: str | None, label: str
     if (
         not isinstance(values, list)
         or len(values) != len(candidate_ids)
-        or not all(type(v) in (int, float) and math.isfinite(v) for v in values)
+        or not all(map(finite_number, values))
     ):
         raise ValueError(f"{label}: expected a finite score for each candidate")
 
@@ -325,7 +324,7 @@ def read_ranking(
     if untimed:
         if seconds is not None:
             raise ValueError(f"{label}: unexpected latency in an untimed report")
-    elif type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+    elif not finite_number(seconds) or seconds < 0:
         raise ValueError(f"{label}: invalid query latency")
 
     selected = read_shortlist(
