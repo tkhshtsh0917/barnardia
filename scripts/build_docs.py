@@ -64,6 +64,14 @@ def build_site(output: Path) -> None:
         shutil.copytree(ROOT / "docs", guides)
         for image in ("wordmark.svg", "social-preview.png"):
             shutil.copy2(ROOT / "assets" / image, guides / "assets")
+
+        # The source archive keeps the wordmark at the project root.
+        index = guides / "index.md"
+        source = index.read_text(encoding="utf-8")
+        index.write_text(
+            source.replace("(../assets/wordmark.svg)", "(assets/wordmark.svg)"), encoding="utf-8"
+        )
+
         shutil.copytree(ROOT / "overrides", work / "overrides")
         shutil.copy2(ROOT / "zensical.toml", work)
         python_source = Path("src/barnardia")

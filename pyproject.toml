@@ -54,6 +54,7 @@ python-source = "src"
 python-packages = ["barnardia"]
 module-name = "barnardia._rust"
 include = [
+    { path = "assets/wordmark.svg", format = "sdist" },
     { path = "docs/*.md", format = "sdist" },
     { path = "docs/reference/*.md", format = "sdist" },
     { path = "tests/**/*.py", format = "sdist" },

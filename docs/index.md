@@ -7,7 +7,7 @@ hide:
 
 <div class="barnardia-hero" markdown>
 
-# ![Barnardia](assets/wordmark.svg) {#barnardia}
+# ![Barnardia](../assets/wordmark.svg) {#barnardia}
 
 Listwise reranking and evidence selection for search and RAG.
 
