@@ -81,11 +81,13 @@ def summary(values: list[dict], artifact: Artifact) -> dict:
         means[key] = {"mean": fmean(defined) if defined else None, "queries": len(defined)}
 
     pairs = [r.scored_pairs for r in artifact.rankings if r.scored_pairs is not None]
+    elapsed = [dict(seconds=r.seconds) for r in artifact.rankings if r.seconds is not None]
+
     return {
         "metrics": means,
         "complete_queries": sum(row["complete"] for row in values),
         "no_known_positive_queries": sum(row["known_positives"] == 0 for row in values),
-        "latency_ms": latency_ms([{"seconds": r.seconds} for r in artifact.rankings]),
+        "latency_ms": latency_ms(elapsed) if len(elapsed) == len(artifact.rankings) else None,
         "metadata": artifact.metadata,
         "usage": artifact.usage or None,
         "scored_pairs": {"mean": fmean(pairs) if pairs else None, "queries": len(pairs)},

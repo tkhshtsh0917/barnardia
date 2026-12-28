@@ -18,7 +18,7 @@ class Ranking:
     """One question's observed ranking and reporting metadata."""
 
     positions: list[int]
-    seconds: float
+    seconds: float | None
     complete: bool
     shortlist: list[int] | None
     scored_pairs: int | None = None
@@ -65,12 +65,19 @@ def read_artifact(
     verified = source is not None and source["model_match"] == "snapshot_sha256"
     depth = 10 if report.get("kind") in {"local", "endpoint"} else None
 
+    external = report.get("kind") == "external"
+    untimed = external and "timing_scope" in report and report["timing_scope"] is None
+
     rankings = []
     for index, (query, row) in enumerate(zip(panel, report["rows"], strict=True)):
         label = f"{path} question {query['id']!r}"
         prior = prior_rows[index] if prior_rows else None
+        partial = external and isinstance(row.get("result"), dict) and row["result"].get("complete") is False
+        row_depth = k if partial else depth
         rankings.append(
-            read_ranking(query, row, k, shortlist, prior, method, label, depth, verified, weight, boundary)
+            read_ranking(
+                query, row, k, shortlist, prior, method, label, row_depth, verified, weight, boundary, untimed
+            )
         )
 
     metadata = {key: value for key, value in report.items() if key not in {"rows", "summary"}}
@@ -258,6 +265,7 @@ def read_ranking(
     verified: bool,
     weight: float = 0,
     boundary: Boundary | None = None,
+    untimed: bool = False,
 ) -> Ranking:
     ids = [d["id"] for d in query["candidates"]]
     if "result" in row:
@@ -268,7 +276,10 @@ def read_ranking(
         ranking, complete = scored_positions(row, ids, method, label), True
 
     seconds = row["seconds"]
-    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+    if untimed:
+        if seconds is not None:
+            raise ValueError(f"{label}: unexpected latency in an untimed report")
+    elif type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
         raise ValueError(f"{label}: invalid query latency")
 
     selected = read_shortlist(ranking, ids, shortlist, prior, complete, label, verified, weight, boundary)

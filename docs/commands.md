@@ -176,6 +176,58 @@ control and TLS boundary.
 
 ## Train and benchmark
 
+### Import external rankings
+
+Use the experimental Python helper with the base installation. Run
+[the example](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/external_rankings.py)
+in an empty directory, then compare its two reports.
+
+```sh
+python external_rankings.py
+barnardia bench --kind compare --baseline before.json --candidate after.json --cutoff 2 questions.jsonl
+```
+
+To import your own predictions, record the SHA-256 of the exact panel bytes
+when scoring. Recomputing it only at import time cannot detect a changed input.
+
+```python
+from pathlib import Path
+
+from barnardia.bench.external import write_external_report
+
+write_external_report(
+    Path("questions.jsonl"),
+    [{"id": 1, "ids": ["b", "a"], "complete": True, "seconds": 0.032}],
+    Path("external.json"),
+    panel_sha256=digest_from_scoring,
+    model="support-ranker",
+    revision="2026-01",
+    preprocessing="query and document, truncate document first",
+    max_tokens=512,
+    timing_scope="warm request including tokenization",
+)
+```
+
+Supply one row per question, in any order. Use string or integer IDs.
+The integer `1` and the string `"1"` are distinct. Choose one format for the run.
+
+- **Rankings.** Send ordered `ids` and a boolean `complete`. Successful top lists
+  must cover the comparison cutoff. For partial failures use `"complete": false`
+  and include a nonempty `reason` such as `"timeout"`. An empty list is allowed
+  for failures. Metrics use only returned IDs and retain failed questions.
+- **Scores.** Replace `ids` and `complete` with
+  `"scores": [{"id": "b", "score": 0.9}, {"id": "a", "score": 0.1}]`.
+  Provide a finite score for every candidate. Higher scores rank first.
+  Ties follow panel order. Convert distances to a higher-is-better score first.
+
+Set `max_tokens=None` for an unknown or inapplicable limit. Record the exact
+truncation policy in `preprocessing`. Omit both `timing_scope` and all `seconds`
+for untimed runs. Their comparison summary has `latency_ms: null`. For timed
+runs supply elapsed seconds on every row, including failures. Only compare
+latency across equivalent scopes. The helper checks IDs and the panel digest,
+but cannot verify the reported model revision or measurement conditions.
+Use a fresh output path. Keep reports private if identifiers or reasons are sensitive.
+
 ### Compare saved benchmark reports
 
 Run two benchmarks on the same JSONL panel, then compare their saved reports.
