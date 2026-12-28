@@ -12,6 +12,8 @@ from barnardia.rerank.boundary import Boundary
 from barnardia.rerank.retrieval import shortlist_order, validate_weight
 from barnardia.train.features.panels import unique_fields
 
+from .external_schema import validate_external_report
+
 
 @dataclass(frozen=True)
 class Ranking:
@@ -49,6 +51,10 @@ def read_artifact(
 ) -> Artifact:
     """Accept full-score artifacts and scheduled top-k artifacts from earlier releases."""
     report, report_sha = read_matching(path, panel, fingerprint)
+    external = report.get("kind") == "external"
+    if external:
+        validate_external_report(report, panel)
+
     method = score_method(report["rows"][0], method, str(path))
     shortlist = report.get("shortlist")
     weight = report.get("retrieval_weight", 0)
@@ -65,8 +71,7 @@ def read_artifact(
     verified = source is not None and source["model_match"] == "snapshot_sha256"
     depth = 10 if report.get("kind") in {"local", "endpoint"} else None
 
-    external = report.get("kind") == "external"
-    untimed = external and "timing_scope" in report and report["timing_scope"] is None
+    untimed = external and report["timing_scope"] is None
 
     rankings = []
     for index, (query, row) in enumerate(zip(panel, report["rows"], strict=True)):

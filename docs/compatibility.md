@@ -104,3 +104,8 @@ Use Barnardia 0.22 or later to read imported runs. An untimed external run has
 `seconds: null` on all rows and `latency_ms: null` in its comparison summary.
 Legacy inputs still require measured seconds. Keep the panel bytes and the
 digest recorded during scoring together with each run.
+
+External reports must use the same row format throughout. An incomplete
+ranking requires a nonempty failure reason. The reader checks these rules
+when loading an external report, including after manual edits. Older local
+and endpoint reports can still omit failure reasons.

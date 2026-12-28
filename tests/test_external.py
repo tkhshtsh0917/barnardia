@@ -186,3 +186,73 @@ def test_duration_must_allow_millisecond_summary(panel: Path) -> None:
         save(panel, "overflow", rows, timing_scope="model")
 
     assert not (panel.parent / "overflow").exists()
+
+
+@pytest.mark.parametrize(("question", "document"), [("\ud800", "d"), ("q", "\udcff"), ("𠮷", "🌸")])
+@pytest.mark.parametrize("mode", ["ids", "scores"])
+def test_unicode_ids_must_survive_comparison(panel: Path, question: str, document: str, mode: str) -> None:
+    docs = [dict(id=document, text="answer", gain=1)]
+    panel.write_text(json.dumps(dict(id=question, query="question", candidates=docs)))
+    row = dict(id=question, ids=[document], complete=True)
+    if mode == "scores":
+        row = dict(id=question, scores=[dict(id=document, score=0.9)])
+
+    if document == "🌸":
+        path = save(panel, mode, [row])
+        result = compare(panel, path, path, 1)
+        assert result["rows"][0]["id"] == question
+        assert result["paired_ndcg"]["ties"] == 1
+    else:
+        with pytest.raises(ValueError, match="UTF-8"):
+            save(panel, mode, [row])
+        assert not (panel.parent / mode).exists()
+
+
+def assert_invalid_report(panel: Path, path: Path) -> None:
+    with pytest.raises(ValueError, match="expected|unexpected"):
+        JudgmentSession(panel, path, path, cutoff=1)
+    with pytest.raises(SystemExit) as error:
+        compare(panel, path, path, 1)
+    assert error.value.code == 2
+    assert not (panel.parent / "comparison").exists()
+
+
+@pytest.mark.parametrize("reason", [None, "", "  ", 0, "\ud800"])
+def test_external_reader_requires_a_valid_failure_reason(panel: Path, reason: object) -> None:
+    rows = [dict(id=q, ids=[], complete=False, reason="timeout") for q in (7, "7")]
+    path = save(panel, "partial", rows)
+    report = json.loads(path.read_bytes())
+    result = report["rows"][1]["result"]
+    if reason is None:
+        del result["reason"]
+    else:
+        result["reason"] = reason
+    path.write_text(json.dumps(report))
+
+    assert_invalid_report(panel, path)
+
+
+@pytest.mark.parametrize("mode", ["ranking-first", "scores-first", "both"])
+def test_external_reader_rejects_mixed_rows(panel: Path, mode: str) -> None:
+    path = save(panel, "ordered", [dict(id=q, ids=[1], complete=True) for q in (7, "7")])
+    report = json.loads(path.read_bytes())
+    row = report["rows"][0 if mode == "scores-first" else 1]
+    if mode != "both":
+        del row["result"]
+    row.update(ids=[1, "1", "山"], scores={"score": [0.1, 0.3, 0.2]})
+    path.write_text(json.dumps(report))
+
+    assert_invalid_report(panel, path)
+
+
+def test_legacy_partial_report_needs_no_reason(panel: Path) -> None:
+    rows = [dict(id=q, ids=[], complete=False, reason="timeout", seconds=0.1) for q in (7, "7")]
+    path = save(panel, "legacy", rows, timing_scope="server")
+    report = json.loads(path.read_bytes())
+    report["kind"] = "endpoint"
+    for row in report["rows"]:
+        del row["result"]["reason"]
+    path.write_text(json.dumps(report))
+
+    assert JudgmentSession(panel, path, path, cutoff=1).next_batch() == []
+    assert compare(panel, path, path, 1)["candidate"]["complete_queries"] == 0

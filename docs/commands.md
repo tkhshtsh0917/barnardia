@@ -208,7 +208,7 @@ write_external_report(
 )
 ```
 
-Supply one row per question, in any order. Use string or integer IDs.
+Supply one row per question, in any order. Use UTF-8 string or integer IDs.
 The integer `1` and the string `"1"` are distinct. Choose one format for the run.
 
 - **Rankings.** Send ordered `ids` and a boolean `complete`. Successful top lists
