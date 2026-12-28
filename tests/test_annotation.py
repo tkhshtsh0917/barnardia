@@ -158,3 +158,26 @@ def test_refuses_duplicate_fields_and_known_documents(tmp_path: Path) -> None:
     ledger.write_bytes(json.dumps([known]).encode())
     with pytest.raises(ValueError, match="already judged"):
         JudgmentSession(*paths, cutoff=3, answers=ledger)
+
+
+def test_training_can_collect_leader_after_headroom_stops(tmp_path: Path) -> None:
+    panel, left, right = inputs(tmp_path)
+    paths = (panel, left, left)
+    session = JudgmentSession(*paths, cutoff=3)
+    (leader,) = session.next_batch()
+    assert session.training_batch(3, protect=1, seed=21) == [leader]
+
+    ledger = tmp_path / "answers"
+    tail = next(t for t in JudgmentSession(panel, left, right, cutoff=3).next_batch() if t["text"] == "青")
+    records = [dict(tail, gain=0)]
+    ledger.write_bytes(json.dumps(records).encode())
+    session = JudgmentSession(*paths, cutoff=3, answers=ledger)
+    assert not session.next_batch()
+    assert session.training_batch(3, protect=1, seed=21) == [leader]
+
+    for gain in (None, 1):
+        ledger.write_bytes(json.dumps([*records, dict(leader, gain=gain)]).encode())
+        updated = JudgmentSession(*paths, cutoff=3, answers=ledger)
+        assert not updated.training_batch(3, protect=1, seed=21)
+        windows, _ = updated.training_windows(3)
+        assert len(windows) == int(gain is not None)

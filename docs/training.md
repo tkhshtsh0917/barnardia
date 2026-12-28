@@ -1143,11 +1143,14 @@ Keys bind tasks to the panel, not a particular ranking or reviewer.
 ### Turn a training panel into cross-encoder windows
 
 Use a separate panel with `"split": "train"` on **every** row before scoring.
-Keep evaluation questions and documents out of this panel. Once the baseline leaders have
-labels, call `session.training_batch(3, protect=64, seed=21)` to request missing judgments
-in the baseline top three. This includes negative leaders and a seeded sample of up to
-64 positive leaders. Hold the seed and leader labels fixed across resumes. The count is
-for questions, not individual judgments. Deferred entries are skipped.
+Keep evaluation questions and documents out of this panel. Call
+`session.training_batch(3, protect=64, seed=21)` to request missing judgments in the
+baseline top three. First it requests any missing leaders, including cases where
+all alternatives were negative and headroom review stopped early. Save each batch
+and reopen with the cumulative ledger until the batch is empty. Once leaders are
+judged or deferred, it completes windows for negative leaders and a seeded sample
+of up to 64 positive leaders. The limit counts questions. Hold the seed and leader
+labels fixed during completion. Deferred entries are skipped.
 
 Append the reviewed tasks to the ledger, reopen the session and export:
 

@@ -133,17 +133,28 @@ class JudgmentSession:
         ]
 
     def training_batch(self, width: int, *, protect: int, seed: int) -> list[dict]:
-        """Finish negative leaders and a fixed sample of positive leaders in baseline order."""
+        """Collect baseline leaders first, then finish negatives and a sample of positives."""
         from random import Random
 
         if type(protect) is not int or protect < 0 or type(seed) is not int:
             raise ValueError("expected a nonnegative protect count and an integer seed")
 
+        rows = self._training_rows(width)
+        # A negative tail can settle headroom before its leader has a label.
+        leaders = {
+            (i, order[0])
+            for i, row, order in rows
+            if len(order) == width and row["candidates"][order[0]]["gain"] is None
+        }
+        if leaders - self._deferred:
+            return self._batch(leaders)
+
         pending, positive = set(), []
-        for i, row, order in self._training_rows(width):
-            docs = row["candidates"]
-            if len(order) < width or docs[order[0]]["gain"] is None:
+        for i, row, order in rows:
+            if len(order) < width or (i, order[0]) in leaders:
                 continue
+
+            docs = row["candidates"]
 
             missing = {(i, j) for j in order if docs[j]["gain"] is None}
             if docs[order[0]]["gain"] == 0:
