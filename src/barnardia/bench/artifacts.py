@@ -78,11 +78,24 @@ def read_artifact(
     for index, (query, row) in enumerate(zip(panel, report["rows"], strict=True)):
         label = f"{path} question {query['id']!r}"
         prior = prior_rows[index] if prior_rows else None
+        prior_label = f"{first_stage} question {query['id']!r}" if first_stage is not None else None
         partial = external and isinstance(row.get("result"), dict) and row["result"].get("complete") is False
         row_depth = k if partial else depth
         rankings.append(
             read_ranking(
-                query, row, k, shortlist, prior, method, label, row_depth, verified, weight, boundary, untimed
+                query,
+                row,
+                k,
+                shortlist,
+                prior,
+                method,
+                label,
+                row_depth,
+                verified,
+                weight,
+                boundary,
+                untimed,
+                prior_label=prior_label,
             )
         )
 
@@ -127,9 +140,12 @@ def first_stage_source(
         or first.get("retrieval_weight", 0) != 0
         or first.get("set_head_sha256") is not None
         or first.get("final_model_id") is not None
-        or any("result" in row or set(row["scores"]) != {"score"} for row in first["rows"])
+        or any(
+            "result" in row or not isinstance(row.get("scores"), dict) or set(row["scores"]) != {"score"}
+            for row in first["rows"]
+        )
     ):
-        raise ValueError("first-stage report must contain standalone cross-encoder scores")
+        raise ValueError(f"{path}: first-stage report must contain standalone cross-encoder scores")
 
     model = report.get("cross_encoder", report.get("model_id"))
     before, after = snapshot_hash(first), snapshot_hash(report)
@@ -185,13 +201,15 @@ def score_method(row: dict, method: str | None, label: str) -> str | None:
 
 
 def _score_values(row: dict, candidate_ids: list, method: str | None, label: str) -> list[float]:
-    ids = row["ids"]
+    ids = row.get("ids")
     if not isinstance(ids, list) or list(map(identity, ids)) != list(map(identity, candidate_ids)):
         raise ValueError(f"{label}: scored candidate IDs do not match the panel in order")
 
     values = row["scores"][score_method(row, method, label)]
-    if len(values) != len(candidate_ids) or not all(
-        type(v) in (int, float) and math.isfinite(v) for v in values
+    if (
+        not isinstance(values, list)
+        or len(values) != len(candidate_ids)
+        or not all(type(v) in (int, float) and math.isfinite(v) for v in values)
     ):
         raise ValueError(f"{label}: expected a finite score for each candidate")
 
@@ -244,6 +262,8 @@ def read_shortlist(
     verified: bool,
     weight: float = 0,
     boundary: Boundary | None = None,
+    *,
+    prior_label: str | None = None,
 ) -> list[int] | None:
     if shortlist is None:
         return None
@@ -251,7 +271,7 @@ def read_shortlist(
     if not complete:
         # A fallback ranking need not come from the shortlist. Still validate the supplied report.
         if prior is not None:
-            _score_values(prior, ids, "score", label)
+            _score_values(prior, ids, "score", prior_label or label)
         return None
 
     size = min(shortlist, len(ids))
@@ -263,7 +283,7 @@ def read_shortlist(
         prior,
         ids,
         "score",
-        label,
+        prior_label or label,
         weight if size < len(ids) else 0,
         boundary if size < len(ids) else None,
         size,
@@ -286,6 +306,8 @@ def read_ranking(
     weight: float = 0,
     boundary: Boundary | None = None,
     untimed: bool = False,
+    *,
+    prior_label: str | None = None,
 ) -> Ranking:
     ids = [d["id"] for d in query["candidates"]]
     if "result" in row:
@@ -302,7 +324,9 @@ def read_ranking(
     elif type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
         raise ValueError(f"{label}: invalid query latency")
 
-    selected = read_shortlist(ranking, ids, shortlist, prior, complete, label, verified, weight, boundary)
+    selected = read_shortlist(
+        ranking, ids, shortlist, prior, complete, label, verified, weight, boundary, prior_label=prior_label
+    )
     pairs = row.get("scored_pairs")
     if pairs is not None and (type(pairs) is not int or pairs < 0):
         raise ValueError(f"{label}: invalid scored-pair count")

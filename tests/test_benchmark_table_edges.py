@@ -57,6 +57,7 @@ def test_incomplete_fallback_validates_prior_without_reconstructing_shortlist(tm
 
     for change, message in [
         (dict(ids=[0, 1, 8]), "candidate IDs"),
+        (dict(scores={"score": None}), "finite score"),
         (dict(scores={"score": [3, 2, float("nan")]}), "finite score"),
         (dict(scores={"score": ["bad", 2, 1]}), "finite score"),
     ]:
@@ -64,6 +65,7 @@ def test_incomplete_fallback_validates_prior_without_reconstructing_shortlist(tm
         process = table(tmp_path)
         assert (process.returncode, process.stdout) == (2, b"")
         assert message in process.stderr.decode()
+        assert "prior question 0" in process.stderr.decode()
 
         args = ["--kind", "compare", "--cutoff", "1", str(tmp_path / "panel")]
         for flag, name in [("--baseline", "base"), ("--candidate", "case"), ("--candidate-first", "prior")]:
@@ -73,6 +75,12 @@ def test_incomplete_fallback_validates_prior_without_reconstructing_shortlist(tm
         output = capsys.readouterr()
         assert not output.out
         assert message in output.err
+        assert "prior question 0" in output.err
+
+    save(tmp_path / "prior", dict(rows=[prior | {"scores": None}], **model))
+    process = table(tmp_path)
+    assert (process.returncode, process.stdout) == (2, b"")
+    assert b"prior: first-stage report" in process.stderr
 
 
 def test_large_loss_includes_exact_quarter_despite_rounding(tmp_path):
