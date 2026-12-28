@@ -184,15 +184,7 @@ def score_method(row: dict, method: str | None, label: str) -> str | None:
     return name
 
 
-def scored_positions(
-    row: dict,
-    candidate_ids: list,
-    method: str | None,
-    label: str,
-    weight: float = 0,
-    boundary: Boundary | None = None,
-    cutoff: int = 0,
-) -> list[int]:
+def _score_values(row: dict, candidate_ids: list, method: str | None, label: str) -> list[float]:
     ids = row["ids"]
     if not isinstance(ids, list) or list(map(identity, ids)) != list(map(identity, candidate_ids)):
         raise ValueError(f"{label}: scored candidate IDs do not match the panel in order")
@@ -203,6 +195,19 @@ def scored_positions(
     ):
         raise ValueError(f"{label}: expected a finite score for each candidate")
 
+    return values
+
+
+def scored_positions(
+    row: dict,
+    candidate_ids: list,
+    method: str | None,
+    label: str,
+    weight: float = 0,
+    boundary: Boundary | None = None,
+    cutoff: int = 0,
+) -> list[int]:
+    values = _score_values(row, candidate_ids, method, label)
     if boundary is not None:
         return boundary.order(values, cutoff, weight)
     if weight:
@@ -240,7 +245,13 @@ def read_shortlist(
     weight: float = 0,
     boundary: Boundary | None = None,
 ) -> list[int] | None:
-    if shortlist is None or not complete:
+    if shortlist is None:
+        return None
+
+    if not complete:
+        # A fallback ranking need not come from the shortlist. Still validate the supplied report.
+        if prior is not None:
+            _score_values(prior, ids, "score", label)
         return None
 
     size = min(shortlist, len(ids))

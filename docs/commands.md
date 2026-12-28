@@ -334,6 +334,10 @@ comparison to reconstruct an unseen portion of the shortlist. A legacy
 report without a snapshot hash can still be checked by model name and
 device. The output records this weaker check, and shortlist metrics are
 available only if the cascade itself recorded the entire shortlist.
+For incomplete results, comparison still checks the supplied first-stage
+IDs and scores, including in legacy reports. It skips shortlist metrics
+and allows the returned fallback to contain other candidates.
+
 With binary judgments for every candidate and a
 shortlist at least as large as the cutoff, the comparison splits the nDCG
 shortfall into loss at the first stage, choice of the top results, and order
