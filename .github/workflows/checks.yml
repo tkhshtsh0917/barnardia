@@ -116,6 +116,16 @@ jobs:
           "$venv/bin/barnardia" --help
           "$venv/bin/barnardia" rerank --help
           "$venv/bin/barnardia" --version
+          "$venv/bin/python" -I examples/encoder/judgments.py > "$RUNNER_TEMP/judged.jsonl"
+          "$venv/bin/python" -I - "$RUNNER_TEMP/judged.jsonl" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          row = json.loads(Path(sys.argv[1]).read_bytes())
+          assert row["split"] == "train"
+          assert [doc["gain"] for doc in row["candidates"]] == [0, 1, 0]
+          PY
           "$venv/bin/python" examples/benchmark_compare.py "$RUNNER_TEMP/comparison-example"
           "$venv/bin/barnardia" bench --kind compare \
             --baseline "$RUNNER_TEMP/comparison-example/baseline.json" \
