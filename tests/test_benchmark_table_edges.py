@@ -116,3 +116,34 @@ def test_json_never_silently_replaces_model_or_failure_text(tmp_path):
     assert (process.returncode, process.stdout) == (2, b"")
     assert b"cannot preserve" in process.stderr
     assert b"--output" not in process.stderr
+
+
+def test_model_identifiers_and_shared_embedding_latency(tmp_path):
+    digest = write_panel(tmp_path)
+    scores = {"dot": [1, 2, 3], "cosine": [2, 1, 3]}
+    row = dict(id=0, ids=[0, 1, 2], scores=scores, seconds=0.125)
+    embedding = dict(kind="embedding", model_id="embed", rows=[row], panel_sha256=digest)
+    save(tmp_path / "embedding", embedding)
+
+    result = dict(ids=[2, 1], complete=True)
+    local = dict(kind="local", cross_encoder="first", final_model="last", shortlist=2)
+    local.update(rows=[dict(id=0, result=result, seconds=0.25)], panel_sha256=digest)
+    save(tmp_path / "local", local)
+
+    cascade = dict(embedding, kind="cross", model_id="small", final_model_id="large", shortlist=2)
+    save(tmp_path / "cascade", cascade)
+    runs = [dict(name=key, method=key, report="embedding") for key in scores]
+    runs.extend([dict(name="local", report="local"), dict(name="cross", report="cascade", method="dot")])
+    save(tmp_path / "runs", runs)
+
+    process = table(tmp_path)
+    assert process.returncode == 0, process.stderr
+    dot, cosine, scheduled, cross = json.loads(process.stdout)["runs"]
+    assert dot["latency_ms"] == cosine["latency_ms"]
+    assert dot["latency_ms"]["p95"] == 125
+    assert dot["source"]["model_id"] == dot["source"]["model"] == "embed"
+    assert cosine["source"]["score_method"] == "cosine"
+    assert scheduled["source"]["cross_encoder"] == scheduled["source"]["model"] == "first"
+    assert scheduled["source"]["final_model"] == "last"
+    assert cross["source"]["model_id"] == "small"
+    assert cross["source"]["final_model_id"] == "large"

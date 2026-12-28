@@ -178,9 +178,19 @@ control and TLS boundary.
 
 ### Import external rankings
 
-Use the experimental Python helper with the base installation. Run
-[the example](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/external_rankings.py)
-in an empty directory, then compare its two reports.
+Use the experimental Python helper with the base installation. The wheel
+omits the example scripts. With Barnardia 0.23.0 installed, download
+`barnardia-0.23.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.23.0/#files)
+into an empty directory. Extract both matching recipes there.
+
+```sh
+tar -xzf barnardia-0.23.0.tar.gz barnardia-0.23.0/examples/external_rankings.py barnardia-0.23.0/examples/benchmark_table.py
+cd barnardia-0.23.0/examples
+```
+
+Run
+[the example](https://github.com/tkhshtsh0917/barnardia/blob/v0.23.0/examples/external_rankings.py)
+in this directory, then compare its two reports.
 
 ```sh
 python external_rankings.py
@@ -230,7 +240,7 @@ Use a fresh output path. Keep reports private if identifiers or reasons are sens
 
 ### Compare several runs against one baseline
 
-Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/benchmark_table.py)
+Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.23.0/examples/benchmark_table.py)
 with Barnardia 0.23.0 and the base installation. The example reuses the
 paired comparison implementation. It reads local files and makes no model calls.
 Keep the recipe and package versions together because the example imports internal helpers.
@@ -252,7 +262,10 @@ python benchmark_table.py questions.jsonl runs.json --cutoff 2 --json
 ```
 
 Expect one win for fruit and no latency measurements. For multi-score reports
-add `"method": "score"` with the score field to use. For a truncated cascade
+add `"method": "score"` with the score field to use. An embedding report
+times all score columns together. Selecting one column changes the ranking
+but keeps the elapsed time for computing all columns.
+For a truncated cascade
 add `"first": "first-stage.json"` to supply its matching standalone report.
 The [same validation rules](#compare-saved-benchmark-reports) apply.
 
@@ -268,7 +281,12 @@ The [same validation rules](#compare-saved-benchmark-reports) apply.
   denominators before comparing averages.
 - JSON includes the paired interval, losses of at least 0.25 nDCG, MRR,
   recall, failure counts by reason, report fingerprints and available token
-  usage. Missing legacy reasons are null. Treat reports as private because
+  usage. The loss threshold uses the same absolute tolerance (1e-12) as
+  W/T/L. Use UTF-8 stdout to avoid encoding errors.
+- The JSON `source` retains available local model identifiers (`model_id`,
+  `cross_encoder`, `final_model_id`, `final_model`). If `model` is absent or
+  null, it defaults to `cross_encoder` or `model_id`.
+  Missing legacy reasons are null. Treat reports as private because
   failure messages and metadata can include sensitive text.
 - Pair counts measure work. They cannot establish cost in dollars or FLOPs.
   Check timing scope, hardware, warmup, padding and model revisions before

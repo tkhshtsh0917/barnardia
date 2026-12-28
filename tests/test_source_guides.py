@@ -24,3 +24,18 @@ def test_source_guide_targets_are_available(guide: str) -> None:
     if guide == "reference/rust.md":
         for crate in ("barnardia_core", "barnardia_runtime"):
             assert f"https://tkhshtsh0917.github.io/barnardia/reference/rust-api/{crate}/index.html" in links
+
+
+def test_comparison_examples_match_documented_source_archive() -> None:
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "commands.md").read_text(encoding="utf-8")
+    version = re.search(r"tar -xzf barnardia-([0-9.]+)\.tar\.gz", guide)
+    assert version
+    release = f"barnardia-{version[1]}"
+
+    for script in ("external_rankings.py", "benchmark_table.py"):
+        path = f"examples/{script}"
+        assert (root / path).is_file()
+        assert f"/blob/v{version[1]}/{path}" in guide
+        assert f"{release}/{path}" in guide
+    assert f"cd {release}/examples" in guide

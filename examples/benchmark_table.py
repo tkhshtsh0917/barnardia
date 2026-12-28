@@ -60,9 +60,25 @@ def summarize_run(run: dict, artifact: Artifact, summary: dict, changes: dict | 
         "final_model_sha256",
     )
 
+    source = {key: metadata.get(key) for key in keys}
+    for key in (
+        "model_id",
+        "cross_encoder",
+        "final_model_id",
+        "final_model",
+        "set_head_sha256",
+        "first_weight",
+        "boundary",
+    ):
+        if key in metadata:
+            source[key] = metadata[key]
+
+    if source["model"] is None:
+        source["model"] = metadata.get("cross_encoder") or metadata.get("model_id")
+
     return {
         "name": run["name"],
-        "source": {key: metadata.get(key) for key in keys},
+        "source": source,
         "failures": [{"reason": reason, "count": count} for reason, count in failures.items()],
         **summary,
         "vs_baseline": changes,
