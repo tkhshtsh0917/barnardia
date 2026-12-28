@@ -139,3 +139,62 @@ def test_no_partial_table_on_invalid_input(reports, change):
 
     path.write_text(json.dumps(runs))
     assert "error:" in run(reports, "--json", success=False)
+
+
+def test_truncated_ranking_requires_matching_snapshot_to_recover_shortlist(reports):
+    path = reports / "base"
+    data = json.loads(path.read_bytes())
+    data.update(shortlist=3, model_id="small", device="cpu", model_sha256="a" * 64)
+    path.write_text(json.dumps(data))
+
+    runs = json.loads((reports / "runs").read_bytes())
+    runs[0]["first"] = "prior"
+    (reports / "runs").write_text(json.dumps(runs))
+
+    prior = json.loads((reports / "cascade").read_bytes())
+    del prior["shortlist"]
+    prior.update(model_id="small", device="cpu")
+    for row in prior["rows"]:
+        row["scores"]["score"] = [4, 3, 2, 1]
+
+    first = reports / "prior"
+    first.write_text(json.dumps(prior))
+    base = json.loads(run(reports, "--json"))["runs"][0]
+    assert base["metrics"]["shortlist_recall"]["queries"] == 0
+    assert base["source"]["first_stage"]["model_match"] == "name_and_device"
+
+    prior["model_sha256"] = "a" * 64
+    first.write_text(json.dumps(prior))
+    base = json.loads(run(reports, "--json"))["runs"][0]
+    assert base["source"]["shortlist_source"] == "first_stage_report"
+    assert base["source"]["first_stage"]["report_sha256"] == sha256(first.read_bytes()).hexdigest()
+    assert base["metrics"]["shortlist_recall"] == {"queries": 3, "mean": 1}
+
+    prior["model_sha256"] = "b" * 64
+    first.write_text(json.dumps(prior))
+    assert "model or device" in run(reports, "--json", success=False)
+
+
+def test_partial_usage_and_legacy_failure_without_reason(reports):
+    path = reports / "base"
+    data = json.loads(path.read_bytes())
+    data["kind"] = "endpoint"
+    row = data["rows"][0]
+    row["result"] = {"ids": [], "complete": False}
+    row["usage_summary"] = dict(known_total_tokens=78, unknown_total_attempts=2, unknown_send_calls=1)
+    path.write_text(json.dumps(data))
+
+    table = json.loads(run(reports, "--json", "--seed", "23", "--samples", "100"))
+    assert (table["bootstrap_seed"], table["bootstrap_samples"], table["cutoff"]) == (23, 100, 2)
+    base, cascade, external = table["runs"]
+    assert base["usage"] == dict(row["usage_summary"], queries_with_usage=1, overflowed=False)
+    assert base["failures"] == [{"reason": None, "count": 1}]
+    assert base["metrics"]["ndcg"]["mean"] == pytest.approx(2 / 3)
+    assert cascade["source"]["score_method"] == "score"
+    assert external["usage"] is None
+    assert external["source"]["revision"] == "one"
+
+
+@pytest.mark.parametrize("option", ["--cutoff", "--samples"])
+def test_rejects_invalid_bounds(reports, option):
+    assert "error:" in run(reports, option, "0", success=False)

@@ -258,7 +258,10 @@ The [same validation rules](#compare-saved-benchmark-reports) apply.
 
 - Each mean shows its question count. A dash means unavailable. W/T/L counts
   paired nDCG wins, ties and losses. Questions without a known positive stay
-  in completion counts and have no nDCG.
+  in completion counts and have no nDCG. Incomplete results contribute the
+  IDs actually returned, including an empty list for a failed query. Inspect
+  completion counts alongside the metrics. The 95% interval is per comparison
+  and does not adjust for multiple comparisons.
 - Compare shortlist recall (`kept`) with losses from screening, choosing the
   final set and ordering it. On fully judged rows with a known shortlist at
   least as deep as the cutoff, these losses sum to one minus nDCG. Check

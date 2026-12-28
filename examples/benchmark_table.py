@@ -42,6 +42,13 @@ def summarize_run(run: dict, artifact: Artifact, summary: dict, changes: dict | 
     failures = Counter(row.failure_reason for row in artifact.rankings if not row.complete)
     keys = (
         "report_sha256",
+        "kind",
+        "model",
+        "revision",
+        "preprocessing",
+        "max_tokens",
+        "shortlist",
+        "retrieval_weight",
         "score_method",
         "first_stage",
         "shortlist_source",
@@ -99,10 +106,17 @@ def display(value) -> str:
     return "-" if value is None else f"{value:.5f}"
 
 
+def metric(field: dict) -> str:
+    return f"{display(field['mean'])}({field['queries']})"
+
+
 def lines(table: dict):
     """Print metric means with their own sample sizes, including missing observations."""
     yield f"cutoff={table['cutoff']} questions={table['questions']} baseline={table['runs'][0]['name']}"
-    yield "run  complete  nDCG(n)  delta  W/T/L  kept(n)  shortlist_loss(n)  membership_loss(n)  order_loss(n)  p50_ms  p95_ms  pairs(n)"
+    yield (
+        "run  complete  nDCG(n)  delta  W/T/L  kept(n)  shortlist_loss(n)"
+        "  membership_loss(n)  order_loss(n)  p50_ms  p95_ms  pairs(n)"
+    )
     for run in table["runs"]:
         metrics = run["metrics"]
         fields = [
@@ -112,9 +126,6 @@ def lines(table: dict):
         changes = run["vs_baseline"]
         latency = run["latency_ms"] or {}
         counts = "/".join(str(changes[k]) for k in ("wins", "ties", "losses")) if changes else "-"
-
-        def metric(field):
-            return f"{display(field['mean'])}({field['queries']})"
 
         yield "  ".join(
             [
