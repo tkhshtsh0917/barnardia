@@ -1114,3 +1114,28 @@ answer targets. A weight of one uses only the ranking teacher. Use the resulting
 head with `export_sufficiency` for ranking. Keep it separate from any probability
 threshold used to stop retrieval. Compare both teachers alone and together on
 the same held-out panels before enabling the blend.
+
+## Collect single-document judgments
+
+From two saved reports on the same text panel, prepare shuffled tasks without method names,
+ranks, scores or IDs. The experimental Python helper needs no model or training dependencies.
+
+```python
+from pathlib import Path
+from barnardia.bench.annotation import JudgmentSession
+
+paths = tuple(map(Path, ("panel.jsonl", "before.json", "after.json")))
+session = JudgmentSession(*paths, cutoff=3)
+tasks = session.next_batch()
+```
+
+Give reviewers only the task list and the judgment rubric. Keep even blind tasks private.
+Each task shows the panel question and text, which must match what you want to evaluate.
+For each task, copy all fields unchanged and add integer `gain` 0 or 1, or null to defer.
+Save the cumulative list as UTF-8 JSON. Reopen with
+`JudgmentSession(*paths, cutoff=3, answers=Path("answers.json"))`. Serialize
+`session.judgments()` as JSON for `bench --kind compare --headroom --judgments`.
+Call `next_batch()` again for remaining headroom decisions. Deferred tasks stay out
+of the queue. An empty queue can mean a deferred label still blocks a decision.
+To resolve it, replace the null in the ledger instead of appending a duplicate.
+Keys bind tasks to the panel, not a particular ranking or reviewer.

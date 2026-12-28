@@ -1,0 +1,82 @@
+"""Exercise blind annotation with two saved rankings and typed identifiers."""
+
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+
+from barnardia.bench.annotation import JudgmentSession
+from barnardia.bench.judgments import supplement
+from barnardia.train.features.panels import load_panel
+
+
+def inputs(root: Path, *, split: str = "train") -> tuple[Path, Path, Path]:
+    panel, left, right = (root / name for name in ("panel", "left", "right"))
+    docs = [dict(id=i, text=t, gain=g) for i, t, g in [(1, "赤", None), ("1", "青", None), (2, "白", 0)]]
+    row = dict(id=42, query="色🌸", candidates=docs, split=split)
+    panel.write_bytes(json.dumps(row, ensure_ascii=False).encode())
+    digest = sha256(panel.read_bytes()).hexdigest()
+
+    for path, ids in [(left, [1, "1", 2]), (right, ["1", 1, 2])]:
+        result = dict(ids=ids, complete=True)
+        scores = [dict(id=42, seconds=0.1, result=result)]
+        path.write_bytes(json.dumps(dict(rows=scores, panel_sha256=digest)).encode())
+    return panel, left, right
+
+
+def test_resume_and_supplement(tmp_path: Path) -> None:
+    paths = inputs(tmp_path)
+    old = [p.read_bytes() for p in paths]
+    tasks = JudgmentSession(*paths, cutoff=3).next_batch()
+    assert {t["text"] for t in tasks} == {"赤", "青"}
+    assert all(set(t) == {"query", "text", "criterion", "key"} for t in tasks)
+
+    ledger = tmp_path / "ledger"
+    ledger.write_bytes(json.dumps([{**t, "gain": int(t["text"] == "青")} for t in tasks]).encode())
+    session = JudgmentSession(*paths, cutoff=3, answers=ledger)
+    assert not session.next_batch()
+
+    path = tmp_path / "add"
+    path.write_bytes(json.dumps(session.judgments()).encode())
+    rows, _ = supplement(path, *load_panel(paths[0]))
+    assert [d["gain"] for d in rows[0]["candidates"]] == [0, 1, 0]
+    assert [p.read_bytes() for p in paths] == old
+
+
+def test_deferred_blocks_repeat(tmp_path: Path) -> None:
+    panel, left, _ = inputs(tmp_path)
+    args = (panel, left, left)
+    (task,) = JudgmentSession(*args, cutoff=3).next_batch()
+    ledger = tmp_path / "answers"
+    ledger.write_bytes(json.dumps([dict(task, gain=None)]).encode())
+
+    session = JudgmentSession(*args, cutoff=3, answers=ledger)
+    assert not session.next_batch()
+    assert not session.judgments()["judgments"]
+
+
+@pytest.mark.parametrize(
+    "change", [{"text": "別"}, {"query": "?"}, {"criterion": "other"}, {"key": "x"}, {"gain": True}]
+)
+def test_modified_task(tmp_path: Path, change: dict) -> None:
+    paths = inputs(tmp_path)
+    task = JudgmentSession(*paths, cutoff=3).next_batch()[0]
+    answers = tmp_path / "ledger"
+    answers.write_bytes(json.dumps([{**task, "gain": 1, **change}]).encode())
+
+    with pytest.raises(ValueError, match="modified|unknown|integer"):
+        JudgmentSession(*paths, cutoff=3, answers=answers)
+
+
+def test_duplicate_or_stale(tmp_path: Path) -> None:
+    paths = inputs(tmp_path)
+    task = JudgmentSession(*paths, cutoff=3).next_batch()[0]
+    answers = tmp_path / "ledger"
+    answers.write_bytes(json.dumps([dict(task, gain=0)] * 2).encode())
+    with pytest.raises(ValueError, match="repeated"):
+        JudgmentSession(*paths, cutoff=3, answers=answers)
+
+    inputs(tmp_path, split="test")
+    with pytest.raises(ValueError, match="unknown"):
+        JudgmentSession(*paths, cutoff=3, answers=answers)
