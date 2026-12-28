@@ -73,3 +73,46 @@ def test_incomplete_fallback_validates_prior_without_reconstructing_shortlist(tm
         output = capsys.readouterr()
         assert not output.out
         assert message in output.err
+
+
+def test_large_loss_includes_exact_quarter_despite_rounding(tmp_path):
+    digest = write_panel(tmp_path, size=257)
+    runs = []
+    for name, ranks in [
+        ("base", [3, 8, 256]),
+        ("below", [79, 255, 256]),
+        ("equal", [80, 255, 256]),
+        ("above", [81, 255, 256]),
+    ]:
+        others = iter(i for i in range(1, 258) if i not in ranks)
+        scores = [-rank for rank in [*ranks, *others]]
+        row = dict(id=0, ids=list(range(257)), scores={"score": scores}, seconds=0.1)
+        save(tmp_path / name, dict(panel_sha256=digest, rows=[row]))
+        runs.append(dict(name=name, report=name))
+
+    save(tmp_path / "runs", runs)
+    process = table(tmp_path, cutoff=255)
+    assert process.returncode == 0, process.stderr
+    changes = [run["vs_baseline"] for run in json.loads(process.stdout)["runs"][1:]]
+    assert changes[1]["mean_delta"] == pytest.approx(-0.25)
+    assert [change["losses_at_least_025"] for change in changes] == [0, 1, 1]
+
+
+def test_json_never_silently_replaces_model_or_failure_text(tmp_path):
+    digest = write_panel(tmp_path)
+    result = dict(ids=[1], complete=False, reason="quota 100%")
+    row = dict(id=0, result=result, seconds=0.1)
+    save(tmp_path / "report", dict(panel_sha256=digest, rows=[row], model="日本語 50%"))
+    save(tmp_path / "runs", [dict(name=name, report="report") for name in ("a", "b")])
+
+    for encoding in ("utf-8", "ascii"):
+        process = table(tmp_path, encoding=encoding)
+        assert process.returncode == 0, process.stderr
+        candidate = json.loads(process.stdout.decode(encoding))["runs"][1]
+        assert candidate["source"]["model"] == "日本語 50%"
+        assert candidate["failures"] == [dict(reason="quota 100%", count=1)]
+
+    process = table(tmp_path, encoding="cp864")
+    assert (process.returncode, process.stdout) == (2, b"")
+    assert b"cannot preserve" in process.stderr
+    assert b"--output" not in process.stderr

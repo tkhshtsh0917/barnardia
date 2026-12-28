@@ -7,7 +7,8 @@ from collections import Counter
 from pathlib import Path
 
 from barnardia.bench.artifacts import Artifact, read_artifact
-from barnardia.bench.comparison_metrics import compare
+from barnardia.bench.comparison_metrics import NDCG_TOLERANCE, compare
+from barnardia.bench.report_output import write_json_stdout
 from barnardia.train.features.panels import load_panel, unique_fields
 
 
@@ -86,7 +87,7 @@ def build_table(panel_path: Path, run_path: Path, cutoff: int, samples: int, see
 
         changes = report["paired_ndcg"]
         changes["losses_at_least_025"] = sum(
-            row["baseline"]["ndcg"] - row["candidate"]["ndcg"] >= 0.25
+            row["baseline"]["ndcg"] - row["candidate"]["ndcg"] >= 0.25 - NDCG_TOLERANCE
             for row in report["rows"]
             if row["baseline"]["ndcg"] is not None
         )
@@ -157,10 +158,12 @@ def main():
     try:
         table = build_table(args.panel, args.runs, args.cutoff, args.samples, args.seed)
         payload = json.dumps(table, allow_nan=False, indent=2)
+        if args.json:
+            write_json_stdout(payload, hint="use UTF-8 stdout")
+        else:
+            print("\n".join(lines(table)))
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
         parser.error(str(exc))
-
-    print(payload if args.json else "\n".join(lines(table)))
 
 
 if __name__ == "__main__":

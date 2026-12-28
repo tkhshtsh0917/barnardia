@@ -7,6 +7,8 @@ from statistics import fmean
 from . import latency_ms
 from .artifacts import Artifact, Ranking
 
+NDCG_TOLERANCE = 1e-12
+
 
 def measure(gains: list[int | None], observed: Ranking, k: int) -> dict:
     top = observed.positions[:k]
@@ -103,9 +105,8 @@ def paired_ndcg(rows: list[dict], samples: int, seed: int) -> dict:
     if not deltas:
         return {"queries": 0, "mean_delta": None, "interval_95": None, "wins": 0, "ties": 0, "losses": 0}
 
-    epsilon = 1e-12
-    wins = sum(d > epsilon for d in deltas)
-    losses = sum(d < -epsilon for d in deltas)
+    wins = sum(d > NDCG_TOLERANCE for d in deltas)
+    losses = sum(d < -NDCG_TOLERANCE for d in deltas)
     interval = None
     if len(deltas) > 1:
         rng = Random(seed)
