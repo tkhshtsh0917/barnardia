@@ -256,3 +256,23 @@ def test_legacy_partial_report_needs_no_reason(panel: Path) -> None:
 
     assert JudgmentSession(panel, path, path, cutoff=1).next_batch() == []
     assert compare(panel, path, path, 1)["candidate"]["complete_queries"] == 0
+
+
+@pytest.mark.parametrize("edit", ["shortlist", "nested-id", "overflow", "non-record"])
+def test_reader_rejects_unsupported_external_fields_and_values(panel: Path, edit: str) -> None:
+    scores = [dict(id=k, score=1) for k in (1, "1", "山")]
+    row = dict(scores=scores) if edit == "overflow" else dict(ids=[1], complete=True)
+    path = save(panel, "report", [dict(id=q, **row) for q in (7, "7")])
+    report = json.loads(path.read_bytes())
+
+    if edit == "shortlist":
+        report["shortlist"] = 1
+    elif edit == "nested-id":
+        report["rows"][0]["result"]["ids"] = [[]]
+    elif edit == "overflow":
+        report["rows"][0]["scores"]["score"][0] = 10**400
+    else:
+        report["rows"][0] = None
+
+    path.write_text(json.dumps(report))
+    assert_invalid_report(panel, path)

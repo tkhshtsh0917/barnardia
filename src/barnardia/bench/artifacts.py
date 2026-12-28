@@ -102,7 +102,10 @@ def read_matching(path: Path, panel: list[dict], fingerprint: str) -> tuple[dict
     report = json.loads(raw, object_pairs_hook=unique_fields)
     if not isinstance(report, dict) or not isinstance(report.get("rows"), list):
         raise ValueError(f"{path}: expected a benchmark report with rows")
-    if report["panel_sha256"] != fingerprint:
+    if report.get("kind") == "external":
+        if any(not isinstance(row, dict) or "id" not in row for row in report["rows"]):
+            raise ValueError("expected an external record with an ID")
+    if report.get("panel_sha256") != fingerprint:
         raise ValueError(f"{path}: panel fingerprint mismatch")
     if [identity(row["id"]) for row in report["rows"]] != [identity(row["id"]) for row in panel]:
         raise ValueError(f"{path}: question IDs do not match the panel in order")

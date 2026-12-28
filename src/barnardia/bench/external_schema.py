@@ -62,30 +62,43 @@ def _validate_result(result: dict) -> None:
 
     if result.keys() != fields or not isinstance(result["ids"], list):
         raise ValueError("unexpected ranked result fields")
+    for key in result["ids"]:
+        identifier(key)
     if result["complete"] and not result["ids"]:
         raise ValueError("a completed ranking requires at least one ID")
 
 
 def validate_external_report(report: dict, panel: list[dict]) -> None:
     """Check the run format before the common reader resolves IDs and positions."""
-    if "timing_scope" not in report or "max_tokens" not in report:
-        raise ValueError("expected external timing scope and token limit")
+    fields = {
+        "kind",
+        "panel_sha256",
+        "model",
+        "revision",
+        "preprocessing",
+        "max_tokens",
+        "timing_scope",
+        "rows",
+    }
+    if report.keys() != fields:
+        raise ValueError("unexpected or missing external report fields")
+
     validate_metadata(
-        report.get("model"),
-        report.get("revision"),
-        report.get("preprocessing"),
+        report["model"],
+        report["revision"],
+        report["preprocessing"],
         report["max_tokens"],
         report["timing_scope"],
     )
 
     ranked = "result" in report["rows"][0]
-    fields = {"id", "seconds", "result"} if ranked else {"id", "seconds", "ids", "scores"}
+    row_fields = {"id", "seconds", "result"} if ranked else {"id", "seconds", "ids", "scores"}
     for query, row in zip(panel, report["rows"], strict=True):
         identifier(query["id"])
         for doc in query["candidates"]:
             identifier(doc["id"])
 
-        if row.keys() != fields:
+        if row.keys() != row_fields:
             raise ValueError("expected one consistent external ranking or score format")
         if report["timing_scope"] is not None:
             validate_seconds(row["seconds"])
@@ -98,5 +111,6 @@ def validate_external_report(report: dict, panel: list[dict]) -> None:
                 not isinstance(scores, dict)
                 or scores.keys() != {"score"}
                 or not isinstance(scores["score"], list)
+                or not all(finite_number(value) for value in scores["score"])
             ):
                 raise ValueError("expected an external score list")

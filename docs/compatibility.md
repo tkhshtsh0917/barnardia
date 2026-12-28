@@ -107,5 +107,7 @@ digest recorded during scoring together with each run.
 
 External reports must use the same row format throughout. An incomplete
 ranking requires a nonempty failure reason. The reader checks these rules
-when loading an external report, including after manual edits. Older local
+when loading an external report, including after manual edits. Keep the
+writer's schema intact. Extra fields such as a local cascade's `shortlist`
+are rejected, since imported rows contain no first-stage record. Older local
 and endpoint reports can still omit failure reasons.
