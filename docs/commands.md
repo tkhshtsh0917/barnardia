@@ -389,6 +389,9 @@ even at different positions. Omit undecided cases.
 - Paired review uses separate labels and cannot be combined with this option.
   Editing the panel itself still requires matching reports.
 
+For a text panel, use the [blind annotation workflow](training.md#collect-single-document-judgments)
+to deduplicate review tasks across both rankings and prepare cumulative judgments.
+
 ### Train and produce reports
 
 ```sh

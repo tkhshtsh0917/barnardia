@@ -110,3 +110,51 @@ def test_no_training_without_split(tmp_path: Path) -> None:
         session.training_windows(3)
     with pytest.raises(ValueError, match="split=train"):
         session.training_batch(3, protect=0, seed=1)
+
+
+@pytest.mark.parametrize(("gain", "reason"), [(0, "all_negative"), (1, "all_positive"), (None, "unjudged")])
+def test_skips_without_known_contrast(tmp_path: Path, gain: int | None, reason: str) -> None:
+    panel, left, right = inputs(tmp_path)
+    row = json.loads(panel.read_bytes())
+    for doc in row["candidates"]:
+        doc["gain"] = gain
+    panel.write_bytes(json.dumps(row).encode())
+    for path in (left, right):
+        report = json.loads(path.read_bytes())
+        report["panel_sha256"] = sha256(panel.read_bytes()).hexdigest()
+        path.write_bytes(json.dumps(report).encode())
+
+    session = JudgmentSession(panel, left, right, cutoff=3)
+    assert session.training_windows(3) == ([], {reason: 1})
+
+
+def test_fallback_and_invalid_limits(tmp_path: Path) -> None:
+    panel, left, right = inputs(tmp_path)
+    report = json.loads(left.read_bytes())
+    report["rows"][0]["result"]["complete"] = False
+    left.write_bytes(json.dumps(report).encode())
+
+    session = JudgmentSession(panel, left, right, cutoff=3)
+    assert session.training_windows(3) == ([], {"short_or_incomplete": 1})
+    assert session.training_batch(3, protect=1, seed=21) == []
+    with pytest.raises(ValueError, match="width"):
+        session.training_windows(4)
+    with pytest.raises(ValueError, match="protect"):
+        session.training_batch(3, protect=True, seed=0)
+    with pytest.raises(ValueError, match="cutoff"):
+        JudgmentSession(panel, left, right, cutoff=True)
+
+
+def test_refuses_duplicate_fields_and_known_documents(tmp_path: Path) -> None:
+    paths = inputs(tmp_path)
+    ledger = tmp_path / "ledger"
+    ledger.write_bytes(b'[{"gain": 0, "gain": 1}]')
+    with pytest.raises(ValueError, match="duplicate field"):
+        JudgmentSession(*paths, cutoff=3, answers=ledger)
+
+    digest = sha256(paths[0].read_bytes()).hexdigest()
+    key = sha256(json.dumps([digest, 42, 2]).encode()).hexdigest()
+    known = dict(key=key, query="色🌸", text="白", criterion="gain", gain=1)
+    ledger.write_bytes(json.dumps([known]).encode())
+    with pytest.raises(ValueError, match="already judged"):
+        JudgmentSession(*paths, cutoff=3, answers=ledger)

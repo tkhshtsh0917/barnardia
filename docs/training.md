@@ -1166,3 +1166,17 @@ Only complete baseline rankings with three judged results and both gains contrib
 The cutoff must cover the width. The candidate report informs review, never the training
 order. Do not use these selected windows to estimate population accuracy. See the
 [offline example](https://github.com/tkhshtsh0917/barnardia/blob/main/examples/encoder/judgments.py).
+
+With the training extra installed, a single-logit model and a separate fully judged validation
+panel, compare the default listwise loss with setwise training for one selected document:
+
+```sh
+barnardia train cross --model ./base --train-panel train.jsonl \
+  --validation-panel validation.jsonl --set-size 1 --output ./reviewed-run
+barnardia train export-cross --training ./reviewed-run --arm setwise-supervised \
+  --output ./reviewed-model
+```
+
+For multiple positive documents the listwise target divides mass equally. A set size of
+one instead rewards their combined probability. Neither objective guarantees an improvement
+on unseen questions. Score the exported model on a separate test panel.
