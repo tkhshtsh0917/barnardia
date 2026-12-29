@@ -186,3 +186,21 @@ def test_truncation_and_incomplete_rankings(tmp_path: Path, demo: dict) -> None:
     result = report(tmp_path, demo)[1]
     assert result["missing_requirements"] == [[0]]
     assert result["covered"] == 0
+
+
+def test_failure_before_dispatch_preserves_denominator(tmp_path: Path, demo: dict) -> None:
+    row = demo["runs"][0]["rows"][0]
+    row.update(status="failed", claims=None, answer=None, tokens=0)
+    with pytest.raises(ValueError, match="integer"):
+        report(tmp_path, demo)
+
+    prompt = demo["settings"]["instruction"] + "\nWhich fruit is citrus?"
+    row.update(excerpts=[], prompt_sha256=sha256(prompt.encode()).hexdigest())
+    result = report(tmp_path, demo)[0]
+    assert result["answerable"] == result["failed"] == 1
+    assert result["grounded_rate"] == 0
+    assert result["missing_requirements"] == [[0]]
+
+    row.update(status="abstained", answer="I don't know")
+    with pytest.raises(ValueError, match="integer"):
+        report(tmp_path, demo)

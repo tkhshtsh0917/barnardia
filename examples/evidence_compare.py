@@ -98,7 +98,9 @@ def context_for(row: dict, sources: dict, ranking: list[str], question: str, set
     prompt.extend(f"[{i}] {text}" for i, text in enumerate(context.values(), 1))
     if row["prompt_sha256"] != sha256("\n".join(prompt).encode()).hexdigest():
         raise ValueError("displayed prompt mismatch")
-    number(row["tokens"], 1, settings["budget"])
+    # A request can fail the budget check before any tokens are sent.
+    unsent = row["status"] == "failed" and not context
+    number(row["tokens"], 0 if unsent else 1, settings["budget"])
     validate_seconds(row["seconds"])
     return context
 

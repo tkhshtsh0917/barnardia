@@ -700,7 +700,9 @@ manifests since they specify report paths.
    omitted requirement incorrect with no citations. Record false support for
    unsupported extra assertions. For unanswerable questions use null claims.
    Use `abstained`, `unjudged` or `failed` with null claims for other outcomes.
-   Only failed calls have a null answer. The recipe trusts these judgments and
+   Only failed calls have a null answer. For a failure before dispatch, use
+   empty excerpts, zero sent tokens and the hash of instruction and query
+   joined by LF. The recipe trusts these judgments and
    the supplied mapping from answer text to citations. It does not infer them.
 5. At recording time compute each `record_sha256` with the example's
    `fingerprint(spec, run, label, row)`. It binds the settings, method, ranking
