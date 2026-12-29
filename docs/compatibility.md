@@ -111,3 +111,31 @@ when loading an external report, including after manual edits. Keep the
 writer's schema intact. Extra fields such as a local cascade's `shortlist`
 are rejected, since imported rows contain no first-stage record. Older local
 and endpoint reports can still omit failure reasons.
+
+## Upgrade from 0.21 through 0.24
+
+Keep a copy of the original panel bytes and reports before upgrading. Use
+a new output directory. The following table covers saved inputs to the
+current readers. Examples are versioned recipes. Use the example scripts
+from the source distribution that matches the installed package.
+
+| First version in this check | What to retain | How to check the upgrade |
+| --- | --- | --- |
+| 0.21 | Panel, ranked reports and completed judgment records | Resume `JudgmentSession` with the same cutoff and criterion. Check document IDs and gains before exporting training windows. |
+| 0.21 | Request, schedule, ordered calls and provider configuration | Try observation replay, then verified replay with the original endpoint, model and rendering settings. Observation replay alone cannot verify the rendered request. |
+| 0.22 | Imported ranked or full-score reports | Compare with the same panel and score column. Untimed rows must stay untimed. |
+| 0.23 | Run list, baseline and source reports | Rebuild the [comparison table](commands.md#compare-several-runs-against-one-baseline) from the reports. A summary table alone cannot reproduce a comparison. |
+| 0.24 | Reader manifest, labels, excerpts and matching rankings | Run the [evidence recipe](commands.md#compare-reader-evidence) and check coverage, citation failures and denominators. Preserve omitted optional fields in saved records when checking fingerprints. |
+
+Do not combine ranked and scored rows in a single report. Recover a
+consistent run from the original ranker or regenerate it. A score column
+named by an empty string is distinct from an unspecified column. Even a
+newline added to the panel changes its digest. Restore the original bytes
+or re-export reports and review tasks for the changed input. Keep the
+original installation for verified replay if its prompt format differs.
+
+The installed-package tests use synthetic outputs from released wheels.
+The fruit examples share identical panel bytes across versions. The ranked
+pair comes from 0.21 and the external pair from 0.22–0.24. The saved
+loopback traces keep their original fingerprints and URLs. Replaying
+them does not require a running model server.
