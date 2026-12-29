@@ -13,7 +13,8 @@ def main() -> None:
     """Create fresh inputs in the working directory."""
     panel = Path("questions.jsonl")
     docs = [dict(id="a", text="apple", gain=0), dict(id="b", text="lemon", gain=1)]
-    with panel.open("x", encoding="utf-8") as stream:
+    # The evidence example binds this exact panel, including its final LF.
+    with panel.open("x", encoding="utf-8", newline="\n") as stream:
         print(json.dumps(dict(id=1, query="Which fruit is citrus?", candidates=docs)), file=stream)
 
     # Capture this with the predictions, before the panel can change.

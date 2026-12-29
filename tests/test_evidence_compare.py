@@ -6,6 +6,7 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 
@@ -262,3 +263,21 @@ def test_candidate_text_required_even_outside_display() -> None:
 
     with pytest.raises(ValueError, match="every candidate"):
         recipe["requirements"](label, question, [dict(id="a", start=0, end=3)])
+
+
+def test_demo_keeps_lf_under_crlf_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = Path.open
+
+    def crlf_default(path: Path, mode: str = "r", **options: Any) -> IO:
+        if path.name == "questions.jsonl" and "b" not in mode:
+            options.setdefault("newline", "\r\n")
+        return original(path, mode, **options)
+
+    monkeypatch.chdir(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", crlf_default)
+        runpy.run_path(str(EXAMPLES / "external_rankings.py"))["main"]()
+    panel = (tmp_path / "questions.jsonl").read_bytes()
+
+    assert panel.endswith(b"\n") and b"\r" not in panel
+    assert sha256(panel).hexdigest() == json.loads((EXAMPLES / "evidence.json").read_bytes())["panel_sha256"]
