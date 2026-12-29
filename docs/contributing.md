@@ -117,8 +117,9 @@ distributions and checksums from that same run to the GitHub Release.
 
 Pages deploys from `main` and may briefly lead the tag and PyPI. Once
 Pages, the tag and the package are live, run the following from the matching
-release checkout. This check contacts Pages, PyPI and GitHub. It checks the
-guide's versioned targets and the source archive name.
+clean release checkout. This check contacts Pages, PyPI and GitHub. It checks
+the guide's versioned targets, the PyPI download link and the tagged
+example sources against the local files.
 
 ```sh
 python scripts/check_release_links.py

@@ -1,17 +1,23 @@
-"""Check release verification offline, including stale Pages and missing files."""
+"""Exercise the post-release checks offline, including stale pages and missing files."""
 
 import pytest
 
-from scripts.check_release_links import GUIDE, REPOSITORY, check
+from scripts.check_release_links import EXAMPLES, GUIDE, RAW, REPOSITORY, ROOT, check
+
+FILES = "https://pypi.org/project/barnardia/1.2.3/#files"
 
 
 @pytest.fixture
 def pages() -> dict[str, str]:
-    targets = {"https://pypi.org/project/barnardia/1.2.3/#files": "barnardia-1.2.3.tar.gz"}
-    for name in ("external_rankings.py", "benchmark_table.py", "evidence_compare.py"):
+    targets = {
+        FILES: '<a href="https://files.pythonhosted.org/packages/a/barnardia-1.2.3.tar.gz#sha256=abc">sdist</a>'
+    }
+    for name in EXAMPLES:
         targets[f"{REPOSITORY}/blob/v1.2.3/examples/{name}"] = name
 
     targets[GUIDE] = "".join(f'<a href="{url}">download</a>' for url in targets)
+    for name in EXAMPLES:
+        targets[f"{RAW}/v1.2.3/examples/{name}"] = (ROOT / "examples" / name).read_text(encoding="utf-8")
     return targets
 
 
@@ -24,10 +30,30 @@ def test_stale_guide(pages: dict[str, str]) -> None:
         check("1.2.4", pages.__getitem__)
 
 
-@pytest.mark.parametrize("suffix", ["#files", "evidence_compare.py"])
-def test_missing_release_content(pages: dict[str, str], suffix: str) -> None:
-    target = next(url for url in pages if url.endswith(suffix))
-    pages[target] = "No such file"
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Missing barnardia-1.2.3.tar.gz",
+        '<a href="https://files.pythonhosted.org/barnardia-1.2.2.tar.gz">old</a>',
+        '<a href="https://example.org/barnardia-1.2.3.tar.gz">wrong host</a>',
+    ],
+)
+def test_missing_release_archive(pages: dict[str, str], body: str) -> None:
+    pages[FILES] = body
+    with pytest.raises(ValueError, match="missing source distribution"):
+        check("1.2.3", pages.__getitem__)
 
-    with pytest.raises(ValueError, match="missing"):
+
+@pytest.mark.parametrize("target", [f"{RAW}/v1.2.3", f"{REPOSITORY}/blob/v1.2.3"])
+def test_missing_tagged_example(pages: dict[str, str], target: str) -> None:
+    pages[f"{target}/examples/evidence_compare.py"] = "No such file"
+    with pytest.raises(ValueError, match="mismatched example"):
+        check("1.2.3", pages.__getitem__)
+
+
+def test_filename_in_error_body_does_not_prove_publication(pages: dict[str, str]) -> None:
+    for target in [f"{RAW}/v1.2.3", f"{REPOSITORY}/blob/v1.2.3"]:
+        pages[f"{target}/examples/evidence_compare.py"] = "Missing evidence_compare.py"
+
+    with pytest.raises(ValueError, match="mismatched example"):
         check("1.2.3", pages.__getitem__)
