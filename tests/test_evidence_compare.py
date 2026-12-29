@@ -279,5 +279,6 @@ def test_demo_keeps_lf_under_crlf_defaults(tmp_path: Path, monkeypatch: pytest.M
         runpy.run_path(str(EXAMPLES / "external_rankings.py"))["main"]()
     panel = (tmp_path / "questions.jsonl").read_bytes()
 
-    assert panel.endswith(b"\n") and b"\r" not in panel
+    assert panel.endswith(b"\n")
+    assert b"\r" not in panel
     assert sha256(panel).hexdigest() == json.loads((EXAMPLES / "evidence.json").read_bytes())["panel_sha256"]

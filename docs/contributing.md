@@ -87,6 +87,11 @@ python scripts/check_distribution.py "$build_dir"/dist/barnardia-*.tar.gz \
   "$build_dir"/dist/barnardia-*.whl
 ```
 
+When rechecking an older release, run the audit from a trusted checkout
+of its matching tag. Use absolute paths to the original downloads. A newer
+audit can require files that were introduced after that release. Keep the
+current audit intact for new release candidates.
+
 The runtime sdist uses the release builder when installed with pip.
 Both release build paths check the staged wheel for local paths before
 moving it into the output directory. If stripping fails on macOS, check
@@ -109,6 +114,19 @@ metadata and produces the verified packages and a checksum manifest. The
 and that tag's deployment permission in the GitHub `pypi` environment. It sends
 the verified distributions to PyPI using Trusted Publishing. Attach the
 distributions and checksums from that same run to the GitHub Release.
+
+Pages deploys from `main` and may briefly lead the tag and PyPI. Once
+Pages, the tag and the package are live, run the following from the matching
+release checkout. This check contacts Pages, PyPI and GitHub. It checks the
+guide's versioned targets and the source archive name.
+
+```sh
+python scripts/check_release_links.py
+```
+
+Download the matching source archive, verify it against the release checksum
+manifest and run the [reader example](commands.md#compare-reader-evidence)
+with that version installed. Confirm grounded rates of 0 and 1.
 
 ## Build the documentation
 

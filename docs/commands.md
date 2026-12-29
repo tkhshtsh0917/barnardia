@@ -182,6 +182,8 @@ Use the experimental Python helper with the base installation. The wheel
 omits the example scripts. With Barnardia 0.24.0 installed, download
 `barnardia-0.24.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.24.0/#files)
 into an empty directory. Extract both matching recipes there.
+If this guide is ahead of PyPI, use the commands and examples from the
+source archive for your installed release until the new files are available.
 
 ```sh
 tar -xzf barnardia-0.24.0.tar.gz barnardia-0.24.0/examples/external_rankings.py barnardia-0.24.0/examples/benchmark_table.py
