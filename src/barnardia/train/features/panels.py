@@ -6,6 +6,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from barnardia._json import unique_fields as unique_fields
+
 
 def normalize_question(text: str) -> str:
     """Normalize question text for overlap checks across splits."""
@@ -16,14 +18,6 @@ def validate_gain(gain: object) -> None:
     """Accept unjudged candidates and strictly binary integer labels."""
     if gain is not None and (type(gain) is not int or gain not in (0, 1)):
         raise ValueError("expected an integer 0 or 1, or null for an unjudged candidate")
-
-
-def unique_fields(items: list[tuple[str, object]]) -> dict[str, object]:
-    """Reject ambiguous JSON objects before a repeated key can hide a gain or ID."""
-    result = dict(items)
-    if len(result) != len(items):
-        raise ValueError("duplicate field in JSON object")
-    return result
 
 
 def load_panel(path: Path) -> tuple[list[dict[str, Any]], str]:

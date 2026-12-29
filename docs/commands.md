@@ -166,6 +166,11 @@ curl http://127.0.0.1:8090/v1/rerank -H 'Content-Type: application/json' \
   -d '{"query":"What is citrus?","candidates":[{"id":"a","text":"Orange"},{"id":"b","text":"Apple"}],"top_k":1}'
 ```
 
+HTTP requires one Content-Length and up to 4 MiB of UTF-8 JSON. Send a fixed
+body with unique object keys and finite numbers. A truncated body, duplicate
+lengths or transfer encoding results in HTTP 400 before scoring. Missing or
+oversized lengths return 413. The local listener omits request logs.
+
 Each transport accepts a query, one to 1,000 candidates with unique nonempty
 string IDs and texts, and optional `top_k` (default up to ten). Candidate
 objects can include additional JSON metadata on all three transports.
