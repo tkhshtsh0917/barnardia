@@ -7,6 +7,7 @@ from pathlib import Path
 
 from test_cross_cli_workflow import cli, snapshot_at, write_panel
 from test_serving import http_rerank, network_server
+from transformers import AutoTokenizer
 
 from barnardia.bench.external import write_external_report
 
@@ -22,7 +23,14 @@ def train_export(root: Path, validation: Path) -> Path:
     training = root / "training.jsonl"
     training.write_bytes(json.dumps(windows[0]).encode())
     base, run, export = (root / name for name in ("base", "run", "export"))
-    snapshot_at(base, "bert")
+    snapshot_at(base, "bert", extra_tokens=("apple", "lemon", "pear", "which", "fruit", "is", "citrus", "?"))
+
+    tokenizer = AutoTokenizer.from_pretrained(base, local_files_only=True)
+    pairs = {
+        tuple(tokenizer(windows[0]["query"], doc["text"])["input_ids"]) for doc in windows[0]["candidates"]
+    }
+    assert len(pairs) == 3
+    assert all(tokenizer.unk_token_id not in pair for pair in pairs)
 
     cli(
         "train",
@@ -55,16 +63,22 @@ def test_external_review_to_served_comparison(tmp_path: Path) -> None:
 
     with network_server("http", options) as port:
         served = http_rerank(port, request)
-    assert served["complete"]
-    assert served["ids"] == local["ids"]
-    assert sorted(served["ids"]) == ["a", "b", "c"]
 
     reports = tmp_path / "scores"
     cli("bench", "--kind", "local", *options, "--output", reports, panel)
+    measured = json.loads((reports / "validation.json").read_bytes())["rows"]
+    assert len(measured) == 1
+    assert measured[0]["id"] == "validation"
+    assert sorted(local["ids"]) == ["a", "b", "c"]
+    for ranking in (local, served, measured[0]["result"]):
+        assert ranking["complete"] is True
+        assert ranking["reason"] is None
+        assert ranking["ids"] == local["ids"]
+
     external = tmp_path / "served.json"
     write_external_report(
         panel,
-        [dict(id="validation", ids=served["ids"], complete=True)],
+        [dict(id="validation", ids=served["ids"], complete=served["complete"])],
         external,
         panel_sha256=sha256(panel.read_bytes()).hexdigest(),
         model="served",
@@ -72,6 +86,9 @@ def test_external_review_to_served_comparison(tmp_path: Path) -> None:
         preprocessing="plain text",
         max_tokens=None,
     )
+    imported = json.loads(external.read_bytes())["rows"][0]["result"]
+    assert imported == {"ids": local["ids"], "complete": True}
+
     result = json.loads(
         cli(
             "bench",

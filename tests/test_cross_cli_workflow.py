@@ -37,8 +37,8 @@ def write_panel(path: Path, question: str) -> dict:
     }
 
 
-def snapshot_at(snapshot: Path, architecture: str) -> None:
-    make_snapshot(snapshot)
+def snapshot_at(snapshot: Path, architecture: str, *, extra_tokens: tuple[str, ...] = ()) -> None:
+    make_snapshot(snapshot, extra_tokens=extra_tokens)
     config = AutoConfig.from_pretrained(snapshot, num_labels=1)
     if architecture == "modernbert":
         config = ModernBertConfig(

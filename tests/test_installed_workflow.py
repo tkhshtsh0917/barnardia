@@ -13,8 +13,9 @@ import torch
 from transformers import BertConfig, BertModel, BertTokenizer
 
 
-def make_snapshot(path: Path) -> None:
+def make_snapshot(path: Path, *, extra_tokens: tuple[str, ...] = ()) -> None:
     tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "query", "passage", "a", "b", "c", "d"]
+    tokens.extend(extra_tokens)
     tokenizer = BertTokenizer(vocab={token: i for i, token in enumerate(tokens)})
     tokenizer.save_pretrained(path)
 
