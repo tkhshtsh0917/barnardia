@@ -29,17 +29,32 @@ def _body_length(handler: BaseHTTPRequestHandler) -> int:
     return int(value)
 
 
+def _validate_unicode(value: object) -> None:
+    # JSON escapes can introduce lone surrogates after the UTF-8 decode.
+    if isinstance(value, str):
+        value.encode("utf-8")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            key.encode("utf-8")
+            _validate_unicode(item)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_unicode(item)
+
+
 def _read_json(handler: BaseHTTPRequestHandler, length: int) -> object:
     body = handler.rfile.read(length)
     if len(body) != length:
         raise ValueError("incomplete request")
 
-    return json.loads(
+    data = json.loads(
         body.decode("utf-8"),
         object_pairs_hook=unique_fields,
         parse_constant=_finite_number,
         parse_float=_finite_number,
     )
+    _validate_unicode(data)
+    return data
 
 
 def serve(service, host, port):
@@ -51,7 +66,12 @@ def serve(service, host, port):
             pass
 
         def reply(self, status, value):
-            body = json.dumps(value, ensure_ascii=False).encode()
+            try:
+                body = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
+            except (TypeError, ValueError, RecursionError, OverflowError):
+                status = 500
+                body = b'{"error": "ranking failed"}'
+
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")

@@ -140,6 +140,19 @@ pair comes from 0.21 and the external pair from 0.22–0.24. The saved
 loopback traces keep their original fingerprints and URLs. Replaying
 them does not require a running model server.
 
+### Update HTTP clients for 0.25
+
+Send [fixed-length requests](commands.md#serve-a-backend) encoded as UTF-8 without a
+BOM. Earlier listeners also decoded UTF-16, UTF-32 and UTF-8 with a BOM.
+Convert those bodies before computing Content-Length in bytes. Replace or
+reject unpaired surrogate code points at the source, including in metadata.
+Valid supplementary characters such as emoji still work in escaped or raw form.
+
+Handle failures by HTTP status. Error messages for invalid inputs and
+service failures are fixed strings and omit exception details. The listener
+also drops the default request logs. Record status and timing on the client
+if you need those diagnostics.
+
 ### Verify a deployed model
 
 Keep review questions in the training split and use separate validation
