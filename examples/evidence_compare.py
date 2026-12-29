@@ -21,8 +21,8 @@ def digest(value: object) -> str:
     return sha256(raw.encode()).hexdigest()
 
 
-def fields(value: dict, names: str) -> None:
-    if not isinstance(value, dict) or value.keys() != set(names.split()):
+def fields(value: dict, names: str, *, optional: str = "") -> None:
+    if not isinstance(value, dict) or value.keys() - set(optional.split()) != set(names.split()):
         raise ValueError(f"expected fields {names}")
 
 
@@ -57,6 +57,8 @@ def requirements(row: dict, question: dict, excerpts: list) -> tuple[dict, dict]
     description(question["query"])
     sources = {}
     for doc in question["candidates"]:
+        if not isinstance(doc.get("text"), str) or not doc["text"].strip():
+            raise ValueError("every candidate needs nonblank text, even when not displayed")
         description(doc["text"])
         sources[digest(identifier(doc["id"]))] = doc["text"]
 
@@ -105,7 +107,7 @@ def context_for(row: dict, sources: dict, ranking: list[str], question: str, set
     return context
 
 
-def check_claims(needs: dict, context: dict, claims: dict) -> tuple[bool, bool, bool]:
+def check_claims(needs: dict, context: dict, claims: dict) -> tuple[bool, bool]:
     """Require both an affirmative judgment and a complete cited proof for every claim."""
     if not needs or not isinstance(claims, dict) or claims.keys() != needs.keys():
         raise ValueError("expected one judgment per required claim")
@@ -126,14 +128,11 @@ def check_claims(needs: dict, context: dict, claims: dict) -> tuple[bool, bool, 
         correct &= vote["correct"]
         supported &= vote["supported"] and audit.sufficient_citations
 
-    return correct, supported, correct and supported
+    return correct, supported
 
 
-def observe(row: dict, needs: dict, context: dict, complete: bool) -> Counter:
-    """Keep failed, abstained and unjudged rows in the answerable denominator."""
-    possible = bool(needs)
-    enough = possible and all(audit_citations(p, context, []).sufficient_context for p in needs.values())
-    counts = Counter(answerable=int(possible), covered=int(enough), incomplete=int(not complete))
+def validate_response(row: dict, answerable: bool) -> None:
+    """Keep extra assertions separate from the question's required claims."""
     status = row["status"]
     if status not in ("answered", "abstained", "failed", "unjudged"):
         raise ValueError("unknown reader status")
@@ -143,8 +142,22 @@ def observe(row: dict, needs: dict, context: dict, complete: bool) -> Counter:
         if row["answer"] is not None:
             raise ValueError("unexpected answer for a failure")
     else:
+        if not isinstance(row["answer"], str) or not row["answer"].strip():
+            raise ValueError("expected a nonblank answer or a failed row with a null answer")
         description(row["answer"])
 
+    if "unsupported_extra_claims" in row:
+        if status != "answered" or not answerable or type(row["unsupported_extra_claims"]) is not bool:
+            raise ValueError("unsupported_extra_claims requires a boolean on an answered, answerable row")
+
+
+def observe(row: dict, needs: dict, context: dict, complete: bool) -> Counter:
+    """Keep failed, abstained and unjudged rows in the answerable denominator."""
+    possible = bool(needs)
+    enough = possible and all(audit_citations(p, context, []).sufficient_context for p in needs.values())
+    counts = Counter(answerable=int(possible), covered=int(enough), incomplete=int(not complete))
+    validate_response(row, possible)
+    status = row["status"]
     counts[status] += 1
     if status == "abstained":
         counts["correct_abstentions"] += int(not possible)
@@ -153,9 +166,12 @@ def observe(row: dict, needs: dict, context: dict, complete: bool) -> Counter:
             raise ValueError("no claims expected on an unanswerable question")
         counts["unsupported_answers"] += 1
     elif status == "answered":
-        correct, supported, grounded = check_claims(needs, context, row["claims"])
+        correct, supported = check_claims(needs, context, row["claims"])
+        supported = supported and not row.get("unsupported_extra_claims", False)
         counts.update(
-            correct=int(correct), citation_failures=int(not supported), grounded=int(grounded and complete)
+            correct=int(correct),
+            citation_failures=int(not supported),
+            grounded=int(correct and supported and complete),
         )
     return counts
 
@@ -188,7 +204,11 @@ def evaluate(root: Path, run: dict, panel: list, spec: dict, cutoff: int) -> dic
     scores = []
     rows = zip(panel, spec["labels"], artifact.rankings, array(run["rows"]), strict=True)
     for question, label, ranking, row in rows:
-        fields(row, "id excerpts prompt_sha256 tokens seconds status answer claims record_sha256")
+        fields(
+            row,
+            "id excerpts prompt_sha256 tokens seconds status answer claims record_sha256",
+            optional="unsupported_extra_claims",
+        )
         if identifier(row["id"]) != question["id"]:
             raise ValueError("reader row ID mismatch")
         if row["record_sha256"] != fingerprint(spec, run, label, row):

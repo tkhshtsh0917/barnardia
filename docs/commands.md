@@ -682,7 +682,8 @@ reader outputs and potentially sensitive labels. Load only trusted local
 manifests since they specify report paths.
 
 1. Freeze the original panel, including source text and version-specific IDs.
-   Use its raw SHA-256 in `panel_sha256`. Changing the source revision requires
+   The query and every candidate's text must be nonblank, including candidates
+   outside the displayed results. Use the panel's raw SHA-256 in `panel_sha256`. Changing the source revision requires
    a new ID or panel. Record reader revision, generation parameters, timing scope,
    input budget and ranking cutoff in shared `settings`.
 2. Add one label per question in panel order. Give each required claim a name.
@@ -703,10 +704,12 @@ manifests since they specify report paths.
    count against the budget. It cannot verify tokenization or timing.
 4. Supply an adjudicated status. For `answered`, record every required claim's
    content correctness, support judgment and cited display numbers. Mark an
-   omitted requirement incorrect with no citations. Record false support for
-   unsupported extra assertions. For unanswerable questions use null claims.
+   omitted requirement incorrect with no citations. The keys of `claims` must
+   match the required names exactly. For unanswerable questions use null claims.
    Use `abstained`, `unjudged` or `failed` with null claims for other outcomes.
-   Only failed calls have a null answer. For a failure before dispatch, use
+   Record an explicit refusal as `abstained` with the reader's nonblank text.
+   Record an empty or whitespace-only response as `failed` with a null answer.
+   Keep actual excerpts and token usage for a dispatched request. For a failure before dispatch, use
    empty excerpts, zero sent tokens and the hash of instruction and query
    joined by LF. The recipe trusts these judgments and
    the supplied mapping from answer text to citations. It does not infer them.
@@ -714,6 +717,28 @@ manifests since they specify report paths.
    `fingerprint(spec, run, label, row)`. It binds the settings, method, ranking
    digest, panel digest, question label, display and votes. Preserve the originals.
    Hashes detect accidental mismatches and cannot authenticate a modified record.
+
+### Judge additional assertions
+
+Suppose the reader answers "Lemon [1]. It was grown in Italy." The cited
+excerpt identifies the fruit but says nothing about its origin. Keep the
+required `fruit` vote correct and supported. Set the row's optional boolean
+`unsupported_extra_claims` to `true` before computing its fingerprint.
+These are the relevant fields of that row:
+
+```json
+{
+  "answer": "Lemon [1]. It was grown in Italy.",
+  "claims": {"fruit": {"correct": true, "supported": true, "citations": [1]}},
+  "unsupported_extra_claims": true
+}
+```
+
+Use this flag only for answered, answerable questions. It defaults to
+`false` for existing records. A true flag preserves the score for required
+content, counts one citation failure and prevents grounded success. If
+the extra assertion has yet to be judged, use `unjudged` with null claims
+and omit the flag.
 
 ### Read the results
 

@@ -204,3 +204,61 @@ def test_failure_before_dispatch_preserves_denominator(tmp_path: Path, demo: dic
     row.update(status="abstained", answer="I don't know")
     with pytest.raises(ValueError, match="integer"):
         report(tmp_path, demo)
+
+
+def test_extra_assertion_is_bound_to_the_vote(tmp_path: Path, demo: dict) -> None:
+    row = demo["runs"][1]["rows"][0]
+    row.update(answer="Lemon [1]. It was grown in Italy.", unsupported_extra_claims=True)
+    result = report(tmp_path, demo)[1]
+
+    assert result["covered"] == result["correct"] == result["citation_failures"] == 1
+    assert result["grounded"] == 0
+    row["unsupported_extra_claims"] = False
+    with pytest.raises(ValueError, match="record mismatch"):
+        report(tmp_path, demo, sign=False)
+    assert report(tmp_path, demo)[1]["grounded"] == 1
+
+    row["claims"]["extra"] = dict(correct=False, supported=False, citations=[])
+    with pytest.raises(ValueError, match="judgment"):
+        report(tmp_path, demo)
+
+
+@pytest.mark.parametrize("value", [1, None, "false"])
+def test_extra_assertions_need_a_boolean(tmp_path: Path, demo: dict, value: object) -> None:
+    row = demo["runs"][1]["rows"][0]
+    row["unsupported_extra_claims"] = value
+
+    with pytest.raises(ValueError, match="unsupported_extra_claims"):
+        report(tmp_path, demo)
+
+
+def test_extra_assertions_only_apply_to_judged_answers(tmp_path: Path, demo: dict) -> None:
+    row = demo["runs"][0]["rows"][0]
+    row.update(status="abstained", claims=None, unsupported_extra_claims=False)
+    with pytest.raises(ValueError, match="unsupported_extra_claims"):
+        report(tmp_path, demo)
+
+    demo["labels"][0]["requirements"] = []
+    row.update(status="answered")
+    with pytest.raises(ValueError, match="unsupported_extra_claims"):
+        report(tmp_path, demo)
+
+
+def test_blank_response_is_a_failure_after_dispatch(tmp_path: Path, demo: dict) -> None:
+    row = demo["runs"][1]["rows"][0]
+    row.update(status="abstained", claims=None, answer="  ")
+    with pytest.raises(ValueError, match="nonblank answer"):
+        report(tmp_path, demo)
+
+    row.update(status="failed", answer=None)
+    result = report(tmp_path, demo)[1]
+    assert result["failed"] == result["covered"] == 1
+    assert result["correct_abstentions"] == result["grounded_rate"] == 0
+
+
+def test_candidate_text_required_even_outside_display() -> None:
+    question = dict(id=1, query="Due?", candidates=[dict(id="a", text="May"), dict(id="b", text="")])
+    label = dict(id=1, requirements=[])
+
+    with pytest.raises(ValueError, match="every candidate"):
+        recipe["requirements"](label, question, [dict(id="a", start=0, end=3)])
