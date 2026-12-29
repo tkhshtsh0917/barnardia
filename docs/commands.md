@@ -264,7 +264,9 @@ python benchmark_table.py questions.jsonl runs.json --cutoff 2 --json
 ```
 
 Expect one win for fruit and no latency measurements. For multi-score reports
-add `"method": "score"` with the score field to use. An embedding report
+add `"method": "score"` with the score field to use. Both comparison recipes accept
+`"method": ""` to select a legacy score field named by the empty string.
+An embedding report
 times all score columns together. Selecting one column changes the ranking
 but keeps the elapsed time for computing all columns.
 For a truncated cascade

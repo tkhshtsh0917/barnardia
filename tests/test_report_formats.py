@@ -115,3 +115,25 @@ def test_consistent_empty_legacy_name_is_preserved(
     assert baseline["metadata"]["score_method"] == ""
     assert baseline["metrics"]["ndcg"]["mean"] == 1
     assert RECIPE["compare"](panel, manifest)["runs"][0]["ndcg"] == 1
+
+
+def test_explicit_empty_score_name_selects_the_same_column_in_both_recipes(tmp_path: Path) -> None:
+    row = dict(SCORED, scores={"X": [0.95, 0.1], "": [0.1, 0.9]})
+    panel, report, manifest = inputs(tmp_path, [row])
+    spec = json.loads(manifest.read_bytes())
+    run = spec["runs"][0]
+    run["method"] = ""
+    record = run["rows"][0]
+    record["record_sha256"] = RECIPE["fingerprint"](spec, run, spec["labels"][0], record)
+    manifest.write_bytes(json.dumps(spec).encode())
+    assert RECIPE["compare"](panel, manifest)["runs"][0]["ndcg"] == 1
+
+    runs = [
+        dict(name=name, report=report.name, method=key) for name, key in [("unnamed", ""), ("named", "X")]
+    ]
+    table_path = tmp_path / "runs.json"
+    table_path.write_bytes(json.dumps(runs).encode())
+    build = runpy.run_path(str(EXAMPLES / "benchmark_table.py"))["build_table"]
+    table = build(panel, table_path, 2, 10, 0)
+    assert table["runs"][0]["metrics"]["ndcg"]["mean"] == 1
+    assert table["runs"][1]["metrics"]["ndcg"]["mean"] < 1

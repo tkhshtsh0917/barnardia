@@ -28,8 +28,10 @@ def read_runs(path: Path) -> list[dict]:
             raise ValueError("use unique run names containing letters, digits, dots, dashes or underscores")
         names.add(name)
 
-        if "report" not in run or any(not isinstance(v, str) or not v.strip() for v in run.values()):
-            raise ValueError("expected a report path and nonempty strings")
+        if "report" not in run or any(
+            not isinstance(v, str) or (k != "method" and not v.strip()) for k, v in run.items()
+        ):
+            raise ValueError("expected nonempty paths and a string score field")
         for key in ("report", "first"):
             if key in run:
                 run[key] = path.parent / run[key]

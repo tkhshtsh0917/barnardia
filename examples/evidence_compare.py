@@ -193,8 +193,8 @@ def evaluate(root: Path, run: dict, panel: list, spec: dict, cutoff: int) -> dic
     fields(run, "name report report_sha256 method rows")
     description(run["name"])
     description(run["report"])
-    if run["method"] is not None:
-        description(run["method"])
+    if run["method"] is not None and not isinstance(run["method"], str):
+        raise ValueError("expected a string score field or null")
     artifact = read_artifact(root / run["report"], panel, spec["panel_sha256"], cutoff, run["method"])
     if artifact.metadata["report_sha256"] != run["report_sha256"]:
         raise ValueError("ranking fingerprint mismatch")
