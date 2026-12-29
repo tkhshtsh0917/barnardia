@@ -55,7 +55,7 @@ def read_artifact(
     if external:
         validate_external_report(report, panel)
 
-    method = score_method(report["rows"][0], method, str(path))
+    method = report_method(report["rows"], method, path)
     shortlist = report.get("shortlist")
     weight = report.get("retrieval_weight", 0)
     validate_weight(weight)
@@ -186,6 +186,18 @@ def usage_totals(rows: list[dict]) -> dict[str, int]:
         "overflowed": any(record.get("overflowed") for record in reports),
         "queries_with_usage": len(reports),
     }
+
+
+def report_method(rows: list[dict], method: str | None, path: Path) -> str | None:
+    """Resolve one format before inferring a score column from the first row."""
+    expected = {"result"} if "result" in rows[0] else {"scores"}
+    for index, row in enumerate(rows, start=1):
+        if row.keys() & {"result", "scores"} != expected:
+            raise ValueError(
+                f"{path}: expected one ranking format (result or scores) throughout, row {index}"
+            )
+
+    return score_method(rows[0], method, str(path))
 
 
 def score_method(row: dict, method: str | None, label: str) -> str | None:
