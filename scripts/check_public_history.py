@@ -50,7 +50,10 @@ PRIVATE_EXTENSIONS = {
     ".sqlite",
     ".db",
 }
+EVIDENCE_DEMO = "examples/evidence.json"
+EVIDENCE_SHA256 = "5fe2069ca20124822ca96383e4eb937cb5704c72eb3d2bcc7e47a951f0de528a"
 PUBLIC_JSON_FIXTURES = {
+    EVIDENCE_DEMO,
     "examples/deal-request.json",
     "examples/fake-request.json",
     "examples/local-deal-request.json",
@@ -102,6 +105,16 @@ def path_issue(path):
     return None
 
 
+def fixture_issues(paths: set[str], contents: bytes) -> list[str]:
+    """Only the synthetic citrus example may occupy the saved reader manifest path."""
+    if (
+        any(path.casefold() == EVIDENCE_DEMO for path in paths)
+        and sha256(contents).hexdigest() != EVIDENCE_SHA256
+    ):
+        return ["unreviewed evidence manifest"]
+    return []
+
+
 def content_issues(contents):
     return [description for description, pattern in FILE_RULES.items() if re.search(pattern, contents)]
 
@@ -145,7 +158,7 @@ def scan(revision, *, require_noreply=False):
             issues = ["file exceeds public source size limit"]
         else:
             content = git("cat-file", "blob", oid)
-            issues = content_issues(content)
+            issues = content_issues(content) + fixture_issues(paths, content)
             if b"\0" in content and not approved_png(paths, content):
                 issues.append("binary content")
         for issue in issues:

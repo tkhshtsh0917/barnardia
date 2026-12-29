@@ -186,3 +186,12 @@ def test_sdist_must_include_external_ranking_guide_and_example():
         assert check_distribution.source_metadata_issues(remaining) == [
             ("pkg/PKG-INFO", f"missing or empty source guide or example: {name.removeprefix('pkg/')}")
         ]
+
+
+def test_only_reviewed_reader_demo_may_ship() -> None:
+    path = "examples/evidence.json"
+    demo = Path(path).read_bytes()
+    assert check_distribution.member_issues("pkg/" + path, demo, "pkg") == []
+    assert check_distribution.member_issues("pkg/" + path, b"{}", "pkg") == ["unreviewed evidence manifest"]
+    assert check_distribution.member_issues(path.upper(), demo + b" ") == ["unreviewed evidence manifest"]
+    assert check_distribution.member_issues("examples/answers.json", demo)

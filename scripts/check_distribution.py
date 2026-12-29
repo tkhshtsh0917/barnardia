@@ -15,12 +15,12 @@ from pathlib import Path, PurePosixPath
 if __package__:
     from .build_paths import LOCAL_BUILD
     from .build_runtime_sdist import DYNAMIC_LICENSE_FIELDS
-    from .check_public_history import content_issues, path_issue
+    from .check_public_history import content_issues, fixture_issues, path_issue
     from .runtime_notices import NOTICE_FILES
 else:
     from build_paths import LOCAL_BUILD
     from build_runtime_sdist import DYNAMIC_LICENSE_FIELDS
-    from check_public_history import content_issues, path_issue
+    from check_public_history import content_issues, fixture_issues, path_issue
     from runtime_notices import NOTICE_FILES
 
 
@@ -39,6 +39,7 @@ def member_issues(name, contents, root=None):
         issue = None
     issues = [issue] if issue else []
     issues.extend(content_issues(contents))
+    issues.extend(fixture_issues({str(relative)}, contents))
     if re.search(LOCAL_BUILD, contents):
         issues.append("local build path")
     return issues
