@@ -139,3 +139,20 @@ The fruit examples share identical panel bytes across versions. The ranked
 pair comes from 0.21 and the external pair from 0.22–0.24. The saved
 loopback traces keep their original fingerprints and URLs. Replaying
 them does not require a running model server.
+
+### Verify a deployed model
+
+Keep review questions in the training split and use separate validation
+questions. After [training and export](training.md), pass the same export
+directory to `rerank --cross-encoder` and `serve http --cross-encoder`.
+Send identical query text, candidate order and cutoff. Compare the actual
+IDs and completion state before using aggregate metrics. For an offline
+check, import the server's output with the [external writer](commands.md#import-external-rankings)
+and compare it against `bench --kind local` on the same validation panel.
+Leave latency unset when the caller did not measure it.
+
+With the training and test dependencies installed, run
+`python -I -m pytest tests/test_upgrade.py tests/test_deployment_workflow.py`
+from the matching source archive. The latter uses a tiny local snapshot
+and a loopback HTTP server. It checks the full path from external rankings
+and human-style votes to the exported model and its served predictions.
