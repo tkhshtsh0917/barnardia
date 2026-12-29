@@ -20,7 +20,14 @@ def test_resume_saved_judgments(tmp_path: Path, reports: list[dict]) -> None:
 
     answers.write_bytes(json.dumps(ANSWERS).encode())
     session = JudgmentSession(panel, left, right, cutoff=3, answers=answers)
-    assert session.training_windows(3)[0] == WINDOWS
+    assert session.training_windows(3) == (WINDOWS, {})
+
+    # Each session exports the baseline order only. Check the other report as baseline too.
+    reversed_session = JudgmentSession(panel, right, left, cutoff=3, answers=answers)
+    expected = deepcopy(WINDOWS)
+    original = WINDOWS[0]["candidates"]
+    expected[0]["candidates"] = [original[i] for i in (1, 0, 2)]
+    assert reversed_session.training_windows(3) == (expected, {})
 
     panel.write_bytes(PANEL + b"\n")
     with pytest.raises(ValueError, match="fingerprint"):
