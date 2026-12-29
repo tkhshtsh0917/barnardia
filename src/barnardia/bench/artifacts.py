@@ -208,7 +208,8 @@ def score_method(row: dict, method: str | None, label: str) -> str | None:
     scores = row["scores"]
     if not isinstance(scores, dict) or not scores:
         raise ValueError(f"{label}: expected named score fields")
-    name = method or (next(iter(scores)) if len(scores) == 1 else None)
+    # A legacy report can use the empty string as its column name.
+    name = next(iter(scores)) if method is None and len(scores) == 1 else method
     if name not in scores:
         raise ValueError(f"{label}: choose a score field from {', '.join(scores)}")
 

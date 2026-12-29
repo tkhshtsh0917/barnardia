@@ -338,8 +338,9 @@ Use either `result` in every row or `scores` in every row. Mixing the two
 within a row or between rows is rejected. The baseline and candidate may
 use different formats.
 
-Full-score
-reports must also match candidate order. Use `--baseline-method` or
+Full-score reports must also match candidate order. A score column
+inferred from the first row must be present under the same name in every
+row, even if the legacy name is empty. Use `--baseline-method` or
 `--candidate-method` to select a score field when a report contains multiple
 methods. Set `--cutoff` to the same depth or a smaller depth when comparing
 truncated ranked results. Standard scheduled benchmarks request up to 10

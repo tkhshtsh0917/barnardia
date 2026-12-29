@@ -85,3 +85,33 @@ def test_uniform_legacy_reports_keep_their_method(
     assert baseline["metadata"]["score_method"] == method
     assert baseline["metrics"]["ndcg"]["mean"] == pytest.approx(ndcg)
     assert RECIPE["compare"](panel, manifest)["runs"][0]["ndcg"] == pytest.approx(ndcg)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_inferred_score_name_cannot_change_between_rows(
+    tmp_path: Path, reverse: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unnamed = dict(SCORED, scores={"": [0.1, 0.9]})
+    rows = [SCORED, unnamed] if reverse else [unnamed, SCORED]
+    panel, report, manifest = inputs(tmp_path, rows)
+
+    with pytest.raises(ValueError, match="choose a score field"):
+        RECIPE["compare"](panel, manifest)
+    with pytest.raises(SystemExit) as exc:
+        compare(panel, report)
+    assert exc.value.code == 2
+    assert "choose a score field" in capsys.readouterr().err
+
+
+def test_consistent_empty_legacy_name_is_preserved(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unnamed = dict(SCORED, scores={"": [0.1, 0.9]})
+    multiple = dict(SCORED, scores={"X": [0.95, 0.1], "": [0.1, 0.9]})
+    panel, report, manifest = inputs(tmp_path, [unnamed, multiple])
+    compare(panel, report)
+    baseline = json.loads(capsys.readouterr().out)["baseline"]
+
+    assert baseline["metadata"]["score_method"] == ""
+    assert baseline["metrics"]["ndcg"]["mean"] == 1
+    assert RECIPE["compare"](panel, manifest)["runs"][0]["ndcg"] == 1
