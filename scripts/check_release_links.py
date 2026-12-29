@@ -1,6 +1,7 @@
 """Check the published commands guide and its versioned example links after release."""
 
 import argparse
+import json
 import tomllib
 from collections.abc import Callable
 from html.parser import HTMLParser
@@ -51,17 +52,29 @@ class Page(HTMLParser):
             self.title += data
 
 
-def has_sdist(html: str, version: str) -> bool:
-    filename = f"barnardia-{version}.tar.gz"
-    for link in Page(html).links:
-        url = urlsplit(link)
-        if (
-            url.scheme == "https"
-            and url.netloc == "files.pythonhosted.org"
-            and url.path.endswith("/" + filename)
-        ):
-            return True
-    return False
+def sdist_url(link: str, version: str) -> bool:
+    url = urlsplit(link)
+    return (
+        url.scheme == "https"
+        and url.netloc == "files.pythonhosted.org"
+        and url.path.endswith(f"/barnardia-{version}.tar.gz")
+    )
+
+
+def metadata_status(version: str, fetch: Callable[[str], str]) -> str:
+    """Look for the archive independently when the project page needs a browser."""
+    try:
+        data = json.loads(fetch(f"https://pypi.org/pypi/barnardia/{version}/json"))
+        for item in data["urls"]:
+            if (
+                item["packagetype"] == "sdist"
+                and item["filename"] == f"barnardia-{version}.tar.gz"
+                and sdist_url(item["url"], version)
+            ):
+                return "confirmed"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "unknown"
+    return "unconfirmed"
 
 
 def check(version: str, fetch: Callable[[str], str]) -> None:
@@ -74,9 +87,6 @@ def check(version: str, fetch: Callable[[str], str]) -> None:
         if target not in targets:
             raise ValueError(f"missing link in {GUIDE}: {target}")
 
-    if not has_sdist(fetch(files), version):
-        raise ValueError(f"missing source distribution at {files}")
-
     for url, name in zip(scripts, EXAMPLES, strict=True):
         contents = fetch(f"{RAW}/v{version}/examples/{name}")
         expected = (ROOT / "examples" / name).read_text(encoding="utf-8")
@@ -84,6 +94,15 @@ def check(version: str, fetch: Callable[[str], str]) -> None:
         expected_title = f"barnardia/examples/{name} at v{version} · tkhshtsh0917/barnardia"
         if expected_title not in title or contents != expected:
             raise ValueError(f"missing or mismatched example at {url}")
+
+    page = Page(fetch(files))
+    if page.title.strip() == "Client Challenge":
+        status = metadata_status(version, fetch)
+        raise ValueError(
+            f"PyPI Client Challenge (sdist {status} via JSON). Page unverified, check manually at {files}"
+        )
+    if not any(sdist_url(link, version) for link in page.links):
+        raise ValueError(f"missing source distribution link at {files}")
 
 
 def main() -> None:

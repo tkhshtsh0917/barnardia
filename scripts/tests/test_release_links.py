@@ -1,5 +1,7 @@
 """Exercise the post-release checks offline, including stale pages and missing files."""
 
+import json
+
 import pytest
 
 from scripts.check_release_links import EXAMPLES, GUIDE, RAW, REPOSITORY, ROOT, check
@@ -66,4 +68,25 @@ def test_wrong_tag_in_browser_title(pages: dict[str, str]) -> None:
     url = f"{REPOSITORY}/blob/v1.2.3/examples/evidence_compare.py"
     pages[url] = pages[url].replace("v1.2.3", "v1.2.2")
     with pytest.raises(ValueError, match="mismatched example"):
+        check("1.2.3", pages.__getitem__)
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_client_challenge_keeps_page_unverified(pages: dict[str, str], available: bool) -> None:
+    pages[FILES] = "<title>Client Challenge</title>"
+    item = dict(
+        packagetype="sdist",
+        filename="barnardia-1.2.3.tar.gz",
+        url="https://files.pythonhosted.org/packages/a/barnardia-1.2.3.tar.gz",
+    )
+    pages["https://pypi.org/pypi/barnardia/1.2.3/json"] = json.dumps({"urls": [item] if available else []})
+    result = "confirmed" if available else "unconfirmed"
+    with pytest.raises(ValueError, match=rf"Client Challenge.*sdist {result}.*check manually"):
+        check("1.2.3", pages.__getitem__)
+
+
+def test_client_challenge_with_unavailable_metadata(pages: dict[str, str]) -> None:
+    pages[FILES] = "<title>Client Challenge</title>"
+    pages["https://pypi.org/pypi/barnardia/1.2.3/json"] = "<html>Unavailable</html>"
+    with pytest.raises(ValueError, match="sdist unknown.*check manually"):
         check("1.2.3", pages.__getitem__)

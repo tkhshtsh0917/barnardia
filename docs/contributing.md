@@ -125,6 +125,11 @@ example sources against the local files.
 python scripts/check_release_links.py
 ```
 
+If PyPI returns a Client Challenge, the script reports the archive status
+from the versioned JSON API and exits with an error. Open the displayed
+URL in a browser and confirm the clickable source download before recording
+the page check as complete.
+
 Download the matching source archive, verify it against the release checksum
 manifest and run the [reader example](commands.md#compare-reader-evidence)
 with that version installed. Confirm grounded rates of 0 and 1.
