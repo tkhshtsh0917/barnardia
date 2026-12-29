@@ -9,10 +9,15 @@ from google.protobuf.struct_pb2 import Struct
 
 def serve(service, host, port):
     def rerank(message, context):
-        request = MessageToDict(message)
+        try:
+            request = MessageToDict(message)
+        except (ValueError, RecursionError):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid ranking request")
+
         k = request.get("top_k")
         if isinstance(k, float) and k.is_integer():
             request["top_k"] = int(k)
+
         try:
             return ParseDict(service(request), Struct())
         except ValueError as error:

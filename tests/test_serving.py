@@ -161,9 +161,15 @@ def test_grpc(endpoint_options):
             response_deserializer=Struct.FromString,
         )
         assert MessageToDict(rerank(ParseDict(REQUEST, Struct()), timeout=5))["ids"] == ["b", "a"]
-        with pytest.raises(grpc.RpcError) as caught:
-            rerank(ParseDict({**REQUEST, "top_k": 0.5}, Struct()), timeout=5)
-        assert caught.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        for invalid in (0.5, float("inf"), float("nan")):
+            message = ParseDict(REQUEST, Struct())
+            message["top_k"] = invalid
+            with pytest.raises(grpc.RpcError) as caught:
+                rerank(message, timeout=5)
+            assert caught.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        assert MessageToDict(rerank(ParseDict(REQUEST, Struct()), timeout=5))["complete"]
 
 
 @pytest.mark.skipif(find_spec("grpc") is None, reason="requires grpc extra")
