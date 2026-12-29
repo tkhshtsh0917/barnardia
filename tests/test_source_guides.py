@@ -36,7 +36,7 @@ def test_comparison_examples_match_documented_source_archive() -> None:
     assert f"with Barnardia {version[1]} and the base installation" in guide
     assert f"https://pypi.org/project/barnardia/{version[1]}/#files" in guide
 
-    for script in ("external_rankings.py", "benchmark_table.py"):
+    for script in ("external_rankings.py", "benchmark_table.py", "evidence_compare.py"):
         path = f"examples/{script}"
         assert (root / path).is_file()
         assert f"/blob/v{version[1]}/{path}" in guide

@@ -170,9 +170,13 @@ def test_sdist_must_include_external_ranking_guide_and_example():
         ("pkg/PKG-INFO", "missing or empty source guide or example: docs/commands.md"),
         ("pkg/PKG-INFO", "missing or empty source guide or example: examples/external_rankings.py"),
         ("pkg/PKG-INFO", "missing or empty source guide or example: examples/benchmark_table.py"),
+        ("pkg/PKG-INFO", "missing or empty source guide or example: examples/evidence_compare.py"),
+        ("pkg/PKG-INFO", "missing or empty source guide or example: examples/evidence.json"),
     ]
     members[-1] = ("pkg/docs/commands.md", b"Import rankings", "pkg")
     members.append(("pkg/examples/benchmark_table.py", b"import barnardia", "pkg"))
+    members.append(("pkg/examples/evidence_compare.py", b"import barnardia", "pkg"))
+    members.append(("pkg/examples/evidence.json", b"{}", "pkg"))
     members.append(("pkg/examples/external_rankings.py", b"import barnardia", "pkg"))
     assert check_distribution.source_metadata_issues(members) == []
 

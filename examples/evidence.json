@@ -1,0 +1,109 @@
+{
+  "panel_sha256": "9a2d1b18aa0af707f757edc1defcb8cf707f3c9ede03a4c0b3d98d9e81928264",
+  "settings": {
+    "reader": "demo",
+    "revision": "1",
+    "generation": "saved answers",
+    "instruction": "Answer and cite the displayed source.",
+    "timing_scope": "reader only",
+    "budget": 64,
+    "cutoff": 2
+  },
+  "labels": [
+    {
+      "id": 1,
+      "requirements": [
+        {
+          "name": "fruit",
+          "alternatives": [
+            [
+              {
+                "id": "b",
+                "start": 0,
+                "end": 5
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "before",
+      "report": "before.json",
+      "report_sha256": "299988fe00e1e9cf4c437eb53e7edf79f20371af1bf0583d8ba545e3c2777e52",
+      "method": null,
+      "rows": [
+        {
+          "id": 1,
+          "excerpts": [
+            {
+              "id": "a",
+              "start": 0,
+              "end": 5
+            },
+            {
+              "id": "b",
+              "start": 0,
+              "end": 5
+            }
+          ],
+          "prompt_sha256": "71418b1a931bace1ed8469d328f1d37bec1b3418f96f67c9974dd2b49b1d93b4",
+          "tokens": 23,
+          "seconds": 0.01,
+          "status": "answered",
+          "answer": "Lemon [1]",
+          "claims": {
+            "fruit": {
+              "correct": true,
+              "supported": false,
+              "citations": [
+                1
+              ]
+            }
+          },
+          "record_sha256": "59d0e600fdbafaeec2b57c1b8fedc3c2adfef8e713c7b10710d25cdcdb5833bf"
+        }
+      ]
+    },
+    {
+      "name": "after",
+      "report": "after.json",
+      "report_sha256": "b75fcb5b1fc1f4cb7e6f73b3cfe6594a6559996d882759d4783d1278a9e9532d",
+      "method": null,
+      "rows": [
+        {
+          "id": 1,
+          "excerpts": [
+            {
+              "id": "b",
+              "start": 0,
+              "end": 5
+            },
+            {
+              "id": "a",
+              "start": 0,
+              "end": 5
+            }
+          ],
+          "prompt_sha256": "7c97a4ea5b90dff282ee4942eac82e703cfa57c14d3ebb41af51137b7e34a1f4",
+          "tokens": 23,
+          "seconds": 0.01,
+          "status": "answered",
+          "answer": "Lemon [1]",
+          "claims": {
+            "fruit": {
+              "correct": true,
+              "supported": true,
+              "citations": [
+                1
+              ]
+            }
+          },
+          "record_sha256": "ed27d5f0ab507c310960d61e41be6677060dcc1dc99037d1d3746b7b46dfe881"
+        }
+      ]
+    }
+  ]
+}

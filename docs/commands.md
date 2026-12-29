@@ -179,17 +179,17 @@ control and TLS boundary.
 ### Import external rankings
 
 Use the experimental Python helper with the base installation. The wheel
-omits the example scripts. With Barnardia 0.23.0 installed, download
-`barnardia-0.23.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.23.0/#files)
+omits the example scripts. With Barnardia 0.24.0 installed, download
+`barnardia-0.24.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.24.0/#files)
 into an empty directory. Extract both matching recipes there.
 
 ```sh
-tar -xzf barnardia-0.23.0.tar.gz barnardia-0.23.0/examples/external_rankings.py barnardia-0.23.0/examples/benchmark_table.py
-cd barnardia-0.23.0/examples
+tar -xzf barnardia-0.24.0.tar.gz barnardia-0.24.0/examples/external_rankings.py barnardia-0.24.0/examples/benchmark_table.py
+cd barnardia-0.24.0/examples
 ```
 
 Run
-[the example](https://github.com/tkhshtsh0917/barnardia/blob/v0.23.0/examples/external_rankings.py)
+[the example](https://github.com/tkhshtsh0917/barnardia/blob/v0.24.0/examples/external_rankings.py)
 in this directory, then compare its two reports.
 
 ```sh
@@ -240,8 +240,8 @@ Use a fresh output path. Keep reports private if identifiers or reasons are sens
 
 ### Compare several runs against one baseline
 
-Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.23.0/examples/benchmark_table.py)
-with Barnardia 0.23.0 and the base installation. The example reuses the
+Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.24.0/examples/benchmark_table.py)
+with Barnardia 0.24.0 and the base installation. The example reuses the
 paired comparison implementation. It reads local files and makes no model calls.
 Keep the recipe and package versions together because the example imports internal helpers.
 
@@ -650,3 +650,73 @@ N for incorrect and U for unknown. Follow the displayed order. The review sectio
 candidate minus baseline Hit@1 over **all** questions, counting only Y, with worst/best bounds
 for U and a paired query bootstrap interval. The interval assumes independent queries.
 Absolute hit rates require judging unchanged inputs too.
+
+## Compare reader evidence
+
+Run [evidence_compare.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.24.0/examples/evidence_compare.py)
+offline with the base installation. Use the examples from the matching source
+archive. The wheel supplies the library. In a fresh directory, run
+
+```sh
+tar -xzf barnardia-0.24.0.tar.gz barnardia-0.24.0/examples/external_rankings.py barnardia-0.24.0/examples/evidence_compare.py barnardia-0.24.0/examples/evidence.json
+cd barnardia-0.24.0/examples
+python -I external_rankings.py
+python -I evidence_compare.py questions.jsonl evidence.json
+```
+
+Both synthetic readers answer "Lemon [1]". Both see the answer. Only the
+second cites the right document. Expect grounded rates of 0 and 1.
+The recipe makes no model calls. It uses the same ranking reader and
+nDCG calculation as `bench --kind compare`.
+
+### Record an evaluation
+
+Use `evidence.json` as a template. Keep these files private. They contain
+reader outputs and potentially sensitive labels. Load only trusted local
+manifests since they specify report paths.
+
+1. Freeze the original panel, including source text and version-specific IDs.
+   Use its raw SHA-256 in `panel_sha256`. Changing the source revision requires
+   a new ID or panel. Record reader revision, generation parameters, timing scope,
+   input budget and ranking cutoff in shared `settings`.
+2. Add one label per question in panel order. Give each required claim a name.
+   Omit inapplicable claims. An empty requirements array marks an unanswerable
+   question. A required claim with no alternatives marks missing evidence for
+   an answerable question. Each alternative is a nonempty list of spans that
+   must all be present. For example, `[[A, B], [C]]` accepts A together with B,
+   or C alone. Use integer or string IDs exactly as in the panel. Offsets are
+   half-open Unicode code point ranges into the original text.
+3. Give each run a unique name, report path relative to the manifest, raw
+   report SHA-256 and score method (null for ranked reports). List one reader
+   row per panel question in order. Record one excerpt per displayed source
+   from the first cutoff results, in display order. Hash the exact UTF-8 prompt
+   with SHA-256. Join instruction, query and one line per excerpt with LF, no
+   trailing separator. Each excerpt starts with its one-based number in brackets
+   and one space, followed by the literal slice. Record actual input tokens
+   including chat overhead and elapsed seconds. The recipe checks the reported
+   count against the budget. It cannot verify tokenization or timing.
+4. Supply an adjudicated status. For `answered`, record every required claim's
+   content correctness, support judgment and cited display numbers. Mark an
+   omitted requirement incorrect with no citations. Record false support for
+   unsupported extra assertions. For unanswerable questions use null claims.
+   Use `abstained`, `unjudged` or `failed` with null claims for other outcomes.
+   Only failed calls have a null answer. The recipe trusts these judgments and
+   the supplied mapping from answer text to citations. It does not infer them.
+5. At recording time compute each `record_sha256` with the example's
+   `fingerprint(spec, run, label, row)`. It binds the settings, method, ranking
+   digest, panel digest, question label, display and votes. Preserve the originals.
+   Hashes detect accidental mismatches and cannot authenticate a modified record.
+
+### Read the results
+
+All requirements need a displayed proof for `covered`. A grounded success also
+requires a complete ranking, a correct answer and affirmative support with a
+complete proof among the citations for each claim. Repeated or out-of-range
+references fail support. Extra valid references are allowed. The denominator
+includes all answerable questions, including failures and unjudged rows.
+An empty denominator yields JSON null. `missing_requirements` lists zero-based
+requirement indices in panel order. No query, source text or answer is printed
+in the summary. `citation_failures` counts answered, answerable questions with
+any support failure. `unsupported_answers` counts answers on unanswerable
+questions. nDCG uses the ranking before excerpt selection and excludes rows
+without known positives. Compare coverage and grounded success separately.

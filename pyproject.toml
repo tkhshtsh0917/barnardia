@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "barnardia"
-version = "0.23.0"
+version = "0.24.0"
 description = "Train and run listwise and setwise rerankers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -62,6 +62,7 @@ include = [
     { path = "examples/decoder/*.py", format = "sdist" },
     { path = "examples/decoder/README.md", format = "sdist" },
     { path = "examples/benchmark_table.py", format = "sdist" },
+    { path = "examples/evidence_compare.py", format = "sdist" },
     { path = "examples/benchmark_compare.py", format = "sdist" },
     { path = "examples/external_rankings.py", format = "sdist" },
     { path = "examples/*.json", format = "sdist" },
