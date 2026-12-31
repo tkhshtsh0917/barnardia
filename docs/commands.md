@@ -186,19 +186,19 @@ control and TLS boundary.
 ### Import external rankings
 
 Use the experimental Python helper with the base installation. The wheel
-omits the example scripts. With Barnardia 0.25.0 installed, download
-`barnardia-0.25.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.25.0/#files)
+omits the example scripts. With Barnardia 0.26.0 installed, download
+`barnardia-0.26.0.tar.gz` from the [PyPI files page](https://pypi.org/project/barnardia/0.26.0/#files)
 into an empty directory. Extract both matching recipes there.
 If this guide is ahead of PyPI, use the commands and examples from the
 source archive for your installed release until the new files are available.
 
 ```sh
-tar -xzf barnardia-0.25.0.tar.gz barnardia-0.25.0/examples/external_rankings.py barnardia-0.25.0/examples/benchmark_table.py
-cd barnardia-0.25.0/examples
+tar -xzf barnardia-0.26.0.tar.gz barnardia-0.26.0/examples/external_rankings.py barnardia-0.26.0/examples/benchmark_table.py
+cd barnardia-0.26.0/examples
 ```
 
 Run
-[the example](https://github.com/tkhshtsh0917/barnardia/blob/v0.25.0/examples/external_rankings.py)
+[the example](https://github.com/tkhshtsh0917/barnardia/blob/v0.26.0/examples/external_rankings.py)
 in this directory, then compare its two reports.
 
 ```sh
@@ -249,8 +249,8 @@ Use a fresh output path. Keep reports private if identifiers or reasons are sens
 
 ### Compare several runs against one baseline
 
-Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.25.0/examples/benchmark_table.py)
-with Barnardia 0.25.0 and the base installation. The example reuses the
+Use [benchmark_table.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.26.0/examples/benchmark_table.py)
+with Barnardia 0.26.0 and the base installation. The example reuses the
 paired comparison implementation. It reads local files and makes no model calls.
 Keep the recipe and package versions together because the example imports internal helpers.
 
@@ -671,13 +671,13 @@ Absolute hit rates require judging unchanged inputs too.
 
 ## Compare reader evidence
 
-Run [evidence_compare.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.25.0/examples/evidence_compare.py)
+Run [evidence_compare.py](https://github.com/tkhshtsh0917/barnardia/blob/v0.26.0/examples/evidence_compare.py)
 offline with the base installation. Use the examples from the matching source
 archive. The wheel supplies the library. In a fresh directory, run
 
 ```sh
-tar -xzf barnardia-0.25.0.tar.gz barnardia-0.25.0/examples/external_rankings.py barnardia-0.25.0/examples/evidence_compare.py barnardia-0.25.0/examples/evidence.json
-cd barnardia-0.25.0/examples
+tar -xzf barnardia-0.26.0.tar.gz barnardia-0.26.0/examples/external_rankings.py barnardia-0.26.0/examples/evidence_compare.py barnardia-0.26.0/examples/evidence.json
+cd barnardia-0.26.0/examples
 python -I external_rankings.py
 python -I evidence_compare.py questions.jsonl evidence.json
 ```
