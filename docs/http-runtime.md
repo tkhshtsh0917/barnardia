@@ -270,12 +270,15 @@ barnardia serve http "$@"
 | `--timeout-ms` | Each HTTP attempt | 120000 |
 | `--deadline-ms` | Upstream execution of one query | Unbounded |
 
-Use positive integers. Calls, attempts and retries also accept zero.
+Use positive integers for CLI flags. Calls, attempts and retries also accept zero.
 Limits are endpoint-only. Server clients cannot override them. For JSON
 `rerank` requests, specify each limit once, either as a flag or a request
 field with underscores. The shared `--max-inflight` belongs only on the CLI.
-Repeated limit flags and duplicate JSON fields are rejected. Keep schedule
-fields in the JSON when using stdin or `--input`.
+An optional limit set to JSON `null` keeps the runtime default, so
+`"max_http_attempts": null` allows sends. Use `0` to prevent generation attempts.
+Repeated limit flags and duplicate JSON fields are rejected. A field set to
+`null` still conflicts with the same flag. Keep schedule fields in the
+JSON when using stdin or `--input`.
 
 With any limit flag, the endpoint benchmark adds `endpoint_limits` (explicit
 settings only) and per-row `recorded_windows` and `http_attempts`. Recorded
