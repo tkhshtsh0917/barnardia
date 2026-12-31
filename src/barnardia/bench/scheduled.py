@@ -14,6 +14,7 @@ from barnardia.rerank.backend import (
     schedule_options,
     validate_cross_options,
 )
+from barnardia.rerank.limits import endpoint_limits, request_limits
 from barnardia.train.features.panels import load_panel
 
 from . import latency_ms
@@ -28,6 +29,7 @@ def main(argv):
     add_backend_options(parser)
     args = parser.parse_args(argv)
     validate_cross_options(parser, args)
+    limits = endpoint_limits(parser, args)
     if (args.kind == "local") != bool(args.head or args.cross_encoder) or (args.encoder and not args.head):
         parser.error("local mode requires --head or --cross-encoder; --encoder requires --head")
     if args.kind == "local" and args.base_url:
@@ -51,10 +53,10 @@ def main(argv):
     elif args.head:
         run = LocalBackend(args.head, args.encoder)
     else:
-        client = endpoint(args.base_url, args.model)
+        client = endpoint(args.base_url, args.model, limits.get("max_inflight"))
 
         def run(request):
-            return client.rerank(request)
+            return client.rerank({**request, **request_limits(limits)})
 
     args.output.mkdir(parents=True, exist_ok=True)
     for panel in args.panels:
@@ -84,6 +86,10 @@ def main(argv):
                 "result": result,
                 "ndcg_at_10": ndcg_at_k(result["ids"], qrels, 10),
             }
+            if limits:
+                calls = response["calls"]
+                row["recorded_windows"] = len(calls)
+                row["http_attempts"] = sum(len(call["attempts"]) for call in calls)
             if args.kind == "endpoint" and response.get("usage_summary", {}).get("available"):
                 row["usage_summary"] = response["usage_summary"]
             if args.cross_encoder and args.schedule:
@@ -108,6 +114,8 @@ def main(argv):
             "rows": rows,
             "summary": summary,
         }
+        if limits:
+            report["endpoint_limits"] = limits
         if args.cross_encoder:
             report.update(
                 cross_encoder=args.cross_encoder.name,

@@ -10,6 +10,7 @@ from barnardia.rerank.backend import (
     schedule_options,
     validate_cross_options,
 )
+from barnardia.rerank.limits import endpoint_limits, request_limits
 
 
 def main(argv):
@@ -20,6 +21,7 @@ def main(argv):
     add_backend_options(parser)
     args = parser.parse_args(argv)
     validate_cross_options(parser, args)
+    limits = endpoint_limits(parser, args)
 
     if args.protocol == "mcp" and (args.host is not None or args.port is not None):
         parser.error("MCP uses stdio")
@@ -38,7 +40,8 @@ def main(argv):
         elif args.head:
             backend = LocalBackend(args.head, args.encoder)
         else:
-            client = endpoint(args.base_url, args.model)
+            options.update(request_limits(limits))
+            client = endpoint(args.base_url, args.model, limits.get("max_inflight"))
 
             def backend(request):
                 return client.rerank(request)["result"]

@@ -228,3 +228,16 @@ def test_mcp_stdio(endpoint_options):
                 assert invalid.isError, invalid_field
 
     asyncio.run(asyncio.wait_for(exchange(), 20))
+
+
+def test_http_limits_apply_to_every_request(endpoint_options: list[str]) -> None:
+    """A zero send budget returns a partial result and cannot be raised by a caller."""
+    with network_server("http", [*endpoint_options, "--max-http-attempts", "0"]) as port:
+        result = http_rerank(port, REQUEST)
+        assert result["complete"] is False
+        assert result["reason"]
+        assert result["ids"] == ["a", "b"]
+
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            http_rerank(port, {**REQUEST, "max_http_attempts": 1})
+        assert caught.value.code == 400

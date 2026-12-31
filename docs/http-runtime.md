@@ -245,3 +245,42 @@ require `request_profile.omit_schema_array_bounds: true`.
 The runtime always validates the exact permutation length and checks for
 duplicate, missing, and unknown IDs.
 [OpenAI Structured Outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat#supported-schemas)
+
+## Use the same upstream limits in evaluation and serving
+
+Pass the same options to `bench --kind endpoint`, `serve` (HTTP, gRPC or
+MCP), and `rerank`. For example, with `BARNARDIA_BASE_URL` and
+`BARNARDIA_MODEL` set, use a panel of 100 candidates per query:
+
+```sh
+set -- --schedule deal --window-size 20 --quota 4 \
+    --max-inflight 8 --max-concurrency 3 --max-calls 6 \
+    --max-http-attempts 8 --max-retries 1 --timeout-ms 3000 --deadline-ms 9000
+barnardia bench --kind endpoint "$@" --output run panel.jsonl
+barnardia serve http "$@"
+```
+
+| Flag | Scope | Default |
+| --- | --- | --- |
+| `--max-inflight` | Concurrent upstream attempts sharing one client | Unbounded |
+| `--max-concurrency` | Parallel windows within one query where supported | 5 |
+| `--max-calls` | Logical model calls per query | Unbounded |
+| `--max-http-attempts` | Generation attempts including retries per query | Unbounded |
+| `--max-retries` | Additional retries per window | 0 |
+| `--timeout-ms` | Each HTTP attempt | 120000 |
+| `--deadline-ms` | Upstream execution of one query | Unbounded |
+
+Use positive integers. Calls, attempts and retries also accept zero.
+Limits are endpoint-only. Server clients cannot override them. For JSON
+`rerank` requests, specify each limit once, either as a flag or a request
+field with underscores. The shared `--max-inflight` belongs only on the CLI.
+Keep schedule fields in the JSON when using stdin or `--input`.
+
+With any limit flag, the endpoint benchmark adds `endpoint_limits` (explicit
+settings only) and per-row `recorded_windows` and `http_attempts`. Recorded
+windows can include unsent work. Inspect `result.complete`, `result.reason`
+and `usage_summary` before comparing quality. Unknown usage can leave
+known token counts below actual usage. These settings do not cap billing,
+inbound queues, concurrent processes or work already accepted by the provider.
+The benchmark processes queries sequentially. Test concurrent traffic
+separately against the deployed service.

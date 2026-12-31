@@ -5,6 +5,7 @@ from pathlib import Path
 
 from barnardia import Reranker, WindowReranker
 from barnardia.rerank.cascade_options import add_weights, validate_weights
+from barnardia.rerank.limits import add_limits
 
 
 class LocalBackend:
@@ -28,13 +29,15 @@ class LocalBackend:
         return self.scheduler.rerank(request)
 
 
-def endpoint(base_url=None, model=None):
+def endpoint(
+    base_url: str | None = None, model: str | None = None, max_inflight: int | None = None
+) -> Reranker:
     url = base_url or os.getenv("BARNARDIA_BASE_URL")
     name = model or os.getenv("BARNARDIA_MODEL")
     if not url or not name:
         raise ValueError("configure --base-url and --model or BARNARDIA_BASE_URL and BARNARDIA_MODEL")
 
-    return Reranker(url, name, os.getenv("BARNARDIA_API_KEY"))
+    return Reranker(url, name, os.getenv("BARNARDIA_API_KEY"), max_inflight=max_inflight)
 
 
 def schedule_options(args):
@@ -70,6 +73,7 @@ def add_backend_options(parser):
     )
     parser.add_argument("--window-size", type=int)
     parser.add_argument("--quota", type=int)
+    add_limits(parser)
 
 
 def validate_cross_options(parser, args):

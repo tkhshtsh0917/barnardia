@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from barnardia.rerank.limits import endpoint_limits, request_limits
+
 from .backend import LocalBackend, add_backend_options, endpoint, schedule_options, validate_cross_options
 
 
@@ -19,6 +21,7 @@ def main(argv: list[str]) -> None:
     add_backend_options(parser)
     args = parser.parse_args(argv)
     validate_cross_options(parser, args)
+    limits = endpoint_limits(parser, args)
 
     if args.head and args.base_url:
         parser.error("--head and --base-url cannot be combined")
@@ -73,7 +76,12 @@ def main(argv: list[str]) -> None:
 
                 result = backend.score(*validate_request(request))
         else:
-            execution = endpoint(args.base_url, args.model).rerank(request)
+            conflicts = request.keys() & limits.keys()
+            if conflicts:
+                parser.error(f"limit specified in both JSON and flags: {min(conflicts)}")
+
+            request.update(request_limits(limits))
+            execution = endpoint(args.base_url, args.model, limits.get("max_inflight")).rerank(request)
             result = execution if os.getenv("BARNARDIA_TRACE") == "1" else execution["result"]
         print(json.dumps(result, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
