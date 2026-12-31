@@ -274,7 +274,8 @@ Use positive integers. Calls, attempts and retries also accept zero.
 Limits are endpoint-only. Server clients cannot override them. For JSON
 `rerank` requests, specify each limit once, either as a flag or a request
 field with underscores. The shared `--max-inflight` belongs only on the CLI.
-Keep schedule fields in the JSON when using stdin or `--input`.
+Repeated limit flags and duplicate JSON fields are rejected. Keep schedule
+fields in the JSON when using stdin or `--input`.
 
 With any limit flag, the endpoint benchmark adds `endpoint_limits` (explicit
 settings only) and per-row `recorded_windows` and `http_attempts`. Recorded

@@ -6,7 +6,8 @@ import os
 import sys
 from pathlib import Path
 
-from barnardia.rerank.limits import endpoint_limits, request_limits
+from barnardia._json import unique_fields
+from barnardia.rerank.limits import endpoint_limits, request_limits, validate_request_limits
 
 from .backend import LocalBackend, add_backend_options, endpoint, schedule_options, validate_cross_options
 
@@ -38,7 +39,9 @@ def main(argv: list[str]) -> None:
 
     try:
         if args.query is None:
-            request = json.loads(args.input.read_text() if args.input else sys.stdin.read())
+            request = json.loads(
+                args.input.read_text() if args.input else sys.stdin.read(), object_pairs_hook=unique_fields
+            )
         else:
             if (
                 not args.query.strip()
@@ -59,6 +62,8 @@ def main(argv: list[str]) -> None:
 
         if not isinstance(request, dict):
             parser.error("expected a request object")
+        validate_request_limits(parser, request, limits, local=bool(args.head or args.cross_encoder))
+
         if args.cross_encoder:
             from .local_cross import load_cross_encoder
 
@@ -76,10 +81,6 @@ def main(argv: list[str]) -> None:
 
                 result = backend.score(*validate_request(request))
         else:
-            conflicts = request.keys() & limits.keys()
-            if conflicts:
-                parser.error(f"limit specified in both JSON and flags: {min(conflicts)}")
-
             request.update(request_limits(limits))
             execution = endpoint(args.base_url, args.model, limits.get("max_inflight")).rerank(request)
             result = execution if os.getenv("BARNARDIA_TRACE") == "1" else execution["result"]

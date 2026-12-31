@@ -89,3 +89,26 @@ def test_reject_unused_limits(model: str) -> None:
     with pytest.raises(SystemExit) as error:
         main(["serve", model, "unused", "--max-calls", "1"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("field", LIMITS)
+def test_duplicate_flags_do_not_relax_a_limit(field: str) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["rerank", "--query", "q", "--candidate", "a", *FLAGS, "--" + field.replace("_", "-"), "99"])
+    assert error.value.code == 2
+
+
+def test_duplicate_json_limit_rejected_before_client_creation(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"max_calls": 0, "max_calls": 99}'))
+    with pytest.raises(SystemExit) as error:
+        main(["rerank"])
+    assert error.value.code == 1
+    assert "duplicate field" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("model", ["--head", "--cross-encoder"])
+def test_local_json_rejects_limits_before_loading_model(model: str, monkeypatch) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({**REQUEST, "max_calls": 0})))
+    with pytest.raises(SystemExit) as error:
+        main(["rerank", model, "unused"])
+    assert error.value.code == 2
