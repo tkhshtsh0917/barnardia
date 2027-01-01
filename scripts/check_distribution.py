@@ -102,6 +102,7 @@ def source_metadata_issues(members):
                 "docs/training.md",
                 "docs/commands.md",
                 "examples/external_rankings.py",
+                "examples/deal_membership.py",
                 "examples/benchmark_table.py",
                 "examples/evidence_compare.py",
                 "examples/evidence.json",

@@ -70,7 +70,10 @@ def test_exclude_incomplete_and_distinguish_unavailable_shortlists() -> None:
     assert report["rows"][1]["membership"]["top_k"] is None
 
 
-def test_cli_requires_verified_first_stages_and_preserves_legacy_output(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize(("shortlist", "similarity"), [(3, 0.5), (5, 1.0)])
+def test_cli_requires_verified_first_stages_and_preserves_legacy_output(
+    tmp_path: Path, capsys, shortlist: int, similarity: float
+) -> None:
     panel = tmp_path / "panel.jsonl"
     panel.write_text(json.dumps({"id": 1, "query": "q", "candidates": DOCS}))
     meta = {"panel_sha256": sha256(panel.read_bytes()).hexdigest(), "model_sha256": "f" * 64, "device": "cpu"}
@@ -80,10 +83,18 @@ def test_cli_requires_verified_first_stages_and_preserves_legacy_output(tmp_path
         ("baseline", [1, "1", "kept"], [4, 3, 1, 2]),
         ("candidate", ["other", "1", "kept"], [0, 3, 4, 2]),
     ):
+        if shortlist >= len(DOCS):
+            ids = [*ids, *(doc["id"] for doc in DOCS if doc["id"] not in ids)]
+
         result = {"ids": ids, "complete": True}
-        row = {"id": 1, "seconds": 1, "result": result, "scored_pairs": 7}
+        row = {
+            "id": 1,
+            "seconds": 1,
+            "result": result,
+            "scored_pairs": 7 if shortlist < len(DOCS) else len(DOCS),
+        }
         path = tmp_path / side
-        path.write_text(json.dumps(dict(meta, kind="local", shortlist=3, rows=[row])))
+        path.write_text(json.dumps(dict(meta, kind="local", shortlist=shortlist, rows=[row])))
         args.extend(["--" + side, str(path)])
 
         stage = tmp_path / (side + "-first")
@@ -103,7 +114,40 @@ def test_cli_requires_verified_first_stages_and_preserves_legacy_output(tmp_path
 
     main([*args, "--membership", *prior])
     verified = json.loads(capsys.readouterr().out)
-    assert verified["membership"]["shortlist"]["mean_jaccard"] == 0.5
+    assert verified["membership"]["shortlist"]["mean_jaccard"] == similarity
     assert "private passage" not in str(verified)
     with pytest.raises(SystemExit):
         main([*args, "--membership", "--review-only"])
+
+
+def test_short_incomplete_results_must_pass_report_validation(tmp_path: Path, capsys) -> None:
+    panel = tmp_path / "panel.jsonl"
+    panel.write_text(json.dumps({"id": 1, "query": "q", "candidates": DOCS}))
+    path = tmp_path / "result.json"
+    args = [
+        "bench",
+        "--kind",
+        "compare",
+        str(panel),
+        "--cutoff",
+        "2",
+        "--membership",
+        "--baseline",
+        str(path),
+        "--candidate",
+        str(path),
+    ]
+    row = {"id": 1, "seconds": 1, "result": {"ids": [], "complete": False}}
+    report = {"panel_sha256": sha256(panel.read_bytes()).hexdigest(), "rows": [row]}
+    path.write_text(json.dumps(report))
+
+    with pytest.raises(SystemExit):
+        main(args)
+    assert "does not support the requested cutoff" in capsys.readouterr().err
+
+    path.write_text(json.dumps(dict(report, kind="local")))
+    main(args)
+    summary = json.loads(capsys.readouterr().out)["membership"]
+    assert summary["short_queries"] == summary["incomplete_queries"] == 1
+    assert summary["top_k"]["queries"] == 0
+    assert summary["top_k"]["mean_jaccard"] is None

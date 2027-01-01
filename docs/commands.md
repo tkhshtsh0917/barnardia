@@ -426,12 +426,19 @@ The summary gives question means for overlap and totals for changes.
 values. Incomplete results are excluded here even if they returned enough
 IDs. `short_queries` counts pairs returning fewer than the cutoff or panel
 size, whichever is smaller, on either side. These can also be incomplete.
-Existing input checks still reject complete reports with insufficient depth.
+Only reports that pass the existing input checks reach these counts.
+A legacy report without `kind` must supply enough IDs even for an incomplete
+result. Local and endpoint reports can include shorter incomplete results
+within their supported cutoff.
 
 `membership.shortlist` compares the entire first-stage sets only when both
 completed cascades have matching snapshot hashes with their respective
 standalone scores supplied via `--baseline-first` and `--candidate-first`.
-Other rows have `null` here and count toward `unavailable`. A final
+When a panel fits within a cascade's shortlist, that cascade skips first-stage
+scoring and passes the entire panel through. If both sides do this, similarity
+is 1 by construction. These rows still contribute to the verified mean.
+
+Rows without both verified sets have `null` here and count toward `unavailable`. A final
 ranking alone does not establish who qualified. For a callback example,
 run `python examples/deal_membership.py` from the unpacked source distribution.
 The example captures the input of a fixed Deal final before ranking it.
