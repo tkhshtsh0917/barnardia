@@ -61,6 +61,7 @@ include = [
     { path = "examples/encoder/*.py", format = "sdist" },
     { path = "examples/decoder/*.py", format = "sdist" },
     { path = "examples/decoder/README.md", format = "sdist" },
+    { path = "examples/deal_membership.py", format = "sdist" },
     { path = "examples/benchmark_table.py", format = "sdist" },
     { path = "examples/evidence_compare.py", format = "sdist" },
     { path = "examples/benchmark_compare.py", format = "sdist" },

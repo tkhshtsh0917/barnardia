@@ -17,6 +17,7 @@ from .comparison_metrics import compare
 from .diagnostics import add_diagnostics
 from .headroom import add_headroom
 from .judgments import supplement
+from .membership import add_membership
 from .report_output import write_json_stdout
 from .review import manifest, pairs, review_delta
 from .truncation import add_truncation
@@ -45,6 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--diagnostics", action="store_true", help="Include first-result changes and unjudged document IDs"
     )
+    parser.add_argument("--membership", action="store_true", help="Compare top-k and verified shortlist sets")
     parser.add_argument(
         "--headroom",
         action="store_true",
@@ -156,6 +158,8 @@ def render(args: argparse.Namespace) -> str:
 
     if review_only or labels is not None:
         if labels is None:
+            if getattr(args, "membership", False):
+                raise ValueError("--membership cannot be combined with --review-only")
             return json.dumps(manifest(pairs(panel, baseline, candidate)), ensure_ascii=False)
         records = json.loads(labels.read_bytes(), object_pairs_hook=unique_fields)
         if not isinstance(records, list):
@@ -167,6 +171,8 @@ def render(args: argparse.Namespace) -> str:
         report["review"] = review_delta(changes, records, len(panel), args.samples, args.seed)
     if getattr(args, "diagnostics", False):
         add_diagnostics(report, panel, baseline, candidate)
+    if getattr(args, "membership", False):
+        add_membership(report, panel, baseline, candidate)
     if headroom:
         add_headroom(report, panel, baseline, candidate, include_ids=judgments is not None)
     if judgments is not None:

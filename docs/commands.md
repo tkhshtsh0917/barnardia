@@ -404,6 +404,39 @@ on each side, in baseline then candidate order. This list can be empty
 even when judgments outside the cutoff are missing. The existing loss
 breakdown still requires complete judgments across the panel for that query.
 
+#### Compare the documents that entered or left the result set
+
+Use the two reports from the external rankings example with a cutoff of one.
+
+```sh
+barnardia bench --kind compare --baseline before.json --candidate after.json --cutoff 1 --membership questions.jsonl
+```
+
+The example replaces a negative document with a positive one. In each row,
+`membership.top_k` gives the two sizes, the number in common, Jaccard similarity
+(intersection size divided by union size), and the IDs and counts of positive,
+negative and unjudged documents removed or added. IDs follow panel order.
+A permutation of the same results has similarity 1. An empty union has
+undefined similarity. Use `--diagnostics` alongside this flag to inspect the
+first result. Document text is not added. IDs and existing report metadata
+can still be sensitive.
+
+The summary gives question means for overlap and totals for changes.
+`queries` counts available pairs and `jaccard_queries` excludes undefined
+values. Incomplete results are excluded here even if they returned enough
+IDs. `short_queries` counts pairs returning fewer than the cutoff or panel
+size, whichever is smaller, on either side. These can also be incomplete.
+Existing input checks still reject complete reports with insufficient depth.
+
+`membership.shortlist` compares the entire first-stage sets only when both
+completed cascades have matching snapshot hashes with their respective
+standalone scores supplied via `--baseline-first` and `--candidate-first`.
+Other rows have `null` here and count toward `unavailable`. A final
+ranking alone does not establish who qualified. For a callback example,
+run `python examples/deal_membership.py` from the unpacked source distribution.
+The example captures the input of a fixed Deal final before ranking it.
+Use the comparison flag separately from `--review-only`.
+
 #### Inspect truncation of the first result
 
 Run a cross-encoder benchmark with `--record-truncation` to record
